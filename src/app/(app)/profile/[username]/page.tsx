@@ -571,8 +571,8 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             ))}
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_.72fr]">
-            <div className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,.72fr)]">
+            <div className="min-w-0 space-y-6">
               {(isSelf || canManageTitles) && (
                 <section className="soft-panel p-5 sm:p-6">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -610,7 +610,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
               )}
             </div>
 
-            <aside className="space-y-6">
+            <aside className="min-w-0 space-y-6">
               {isSelf && inventoryFrames.length > 0 && (
                 <section className="soft-panel p-5">
                   <FrameInventory username={profile.username} avatarUrl={profile.avatar_url} framing={profile.avatar_framing} frames={inventoryFrames} />

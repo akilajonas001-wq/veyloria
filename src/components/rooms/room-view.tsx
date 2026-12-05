@@ -1202,7 +1202,7 @@ export function RoomView({
                         {SHEET_FIELDS.filter((field) => sheet.data?.[field.key]).map((field) => (
                           <div key={field.key}>
                             <p className="text-[8px] uppercase tracking-[0.12em] text-mist/25">{field.label}</p>
-                            <p className="whitespace-pre-wrap text-[10px] leading-4 text-mist/60">{sheet.data[field.key]}</p>
+                            <p className="whitespace-pre-wrap break-words text-[10px] leading-4 text-mist/60">{sheet.data[field.key]}</p>
                           </div>
                         ))}
                         <div className="flex items-center justify-between gap-2 pt-1">
