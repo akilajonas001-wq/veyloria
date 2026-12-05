@@ -10,6 +10,7 @@ import {
   Ban,
   BookOpenText,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   Crown,
@@ -364,6 +365,8 @@ export function RoomView({
   const [sheetBusy, setSheetBusy] = useState(false);
   const [sheetPublic, setSheetPublic] = useState(false);
   const [sheetSearch, setSheetSearch] = useState("");
+  const [expandedSheetMembers, setExpandedSheetMembers] = useState<Set<string>>(new Set());
+  const [collapsedSearchMembers, setCollapsedSearchMembers] = useState<Set<string>>(new Set());
   const [sheetDetail, setSheetDetail] = useState<RoomSheetInfo | null>(null);
   const [sheetDeleteTarget, setSheetDeleteTarget] = useState<RoomSheetInfo | null>(null);
 
@@ -411,6 +414,34 @@ export function RoomView({
   }, [sheets, members, sheetSearchTerm, currentUserId]);
   const visibleSheetCount = sheetGroups.reduce((total, group) => total + group.sheets.length, 0);
   const sheetDetailMember = sheetDetail ? members.find((member) => member.id === sheetDetail.user_id) ?? null : null;
+
+  useEffect(() => {
+    setCollapsedSearchMembers(new Set());
+  }, [sheetSearchTerm]);
+
+  function isSheetMemberOpen(userId: string) {
+    return (expandedSheetMembers.has(userId) || Boolean(sheetSearchTerm)) && !collapsedSearchMembers.has(userId);
+  }
+
+  function toggleSheetMember(userId: string) {
+    if (isSheetMemberOpen(userId)) {
+      setExpandedSheetMembers((current) => {
+        const next = new Set(current);
+        next.delete(userId);
+        return next;
+      });
+      if (sheetSearchTerm) {
+        setCollapsedSearchMembers((current) => new Set(current).add(userId));
+      }
+    } else {
+      setExpandedSheetMembers((current) => new Set(current).add(userId));
+      setCollapsedSearchMembers((current) => {
+        const next = new Set(current);
+        next.delete(userId);
+        return next;
+      });
+    }
+  }
 
   const activeWarnings = useMemo(() => {
     const map = new Map<string, number>();
@@ -879,6 +910,7 @@ export function RoomView({
       }
       setSheetModalOpen(false);
       await loadSheetList();
+      setExpandedSheetMembers((current) => new Set(current).add(currentUserId));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível salvar a ficha.");
     } finally {
@@ -1301,9 +1333,17 @@ export function RoomView({
               sheetGroups.map(({ member, sheets: memberSheets }) => {
                 const head = memberSheets[0];
                 const isSelf = head.user_id === currentUserId;
+                const isOpen = isSheetMemberOpen(head.user_id);
                 return (
                   <div key={head.user_id} className="overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.018]">
-                    <div className="flex items-center gap-2 border-b border-white/[0.04] px-2.5 py-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleSheetMember(head.user_id)}
+                      aria-expanded={isOpen}
+                      aria-controls={`sheet-group-${head.user_id}`}
+                      title={isOpen ? "Recolher fichas" : "Mostrar fichas"}
+                      className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-white/[0.03]"
+                    >
                       <Avatar
                         username={head.username}
                         src={member?.avatar_url ?? head.avatar_url}
@@ -1326,31 +1366,34 @@ export function RoomView({
                       <span className="shrink-0 rounded-full bg-white/[0.04] px-1.5 py-0.5 text-[8px] text-mist/35" title={`${memberSheets.length} ficha(s)`}>
                         {memberSheets.length}
                       </span>
-                    </div>
-                    <div className="space-y-0.5 p-1.5">
-                      {memberSheets.map((sheet) => {
-                        const character = sheetCharacterName(sheet);
-                        return (
-                          <button
-                            key={sheet.id}
-                            onClick={() => setSheetDetail(sheet)}
-                            className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-white/[0.04]"
-                          >
-                            <BookOpenText size={10} className="shrink-0 text-ice/45" />
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[10px] text-silver/80">
-                                <HighlightMatch text={character} term={sheetSearchTerm} />
+                      <ChevronDown size={13} className={cn("shrink-0 text-mist/45 transition-transform", isOpen && "rotate-180")} />
+                    </button>
+                    {isOpen && (
+                      <div id={`sheet-group-${head.user_id}`} className="space-y-0.5 border-t border-white/[0.04] p-1.5">
+                        {memberSheets.map((sheet) => {
+                          const character = sheetCharacterName(sheet);
+                          return (
+                            <button
+                              key={sheet.id}
+                              onClick={() => setSheetDetail(sheet)}
+                              className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-white/[0.04]"
+                            >
+                              <BookOpenText size={10} className="shrink-0 text-ice/45" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[10px] text-silver/80">
+                                  <HighlightMatch text={character} term={sheetSearchTerm} />
+                                </span>
+                                <span className="block truncate text-[8px] text-mist/30">
+                                  {sheet.name !== character ? `${sheet.name} · ` : ""}
+                                  {sheet.room_id ? "nesta sala" : "todas as salas"} · {timeAgo(sheet.updated_at)}
+                                </span>
                               </span>
-                              <span className="block truncate text-[8px] text-mist/30">
-                                {sheet.name !== character ? `${sheet.name} · ` : ""}
-                                {sheet.room_id ? "nesta sala" : "todas as salas"} · {timeAgo(sheet.updated_at)}
-                              </span>
-                            </span>
-                            {sheet.is_default && <Star size={9} className="shrink-0 text-gold/60" />}
-                          </button>
-                        );
-                      })}
-                    </div>
+                              {sheet.is_default && <Star size={9} className="shrink-0 text-gold/60" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })
