@@ -485,7 +485,6 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                   frameClass={profile.frame_css_class}
                   frameImage={profile.frame_image_url}
                   position={profile.avatar_framing}
-                  presence={profile.presence}
                   size="2xl"
                   className="drop-shadow-[0_20px_40px_rgba(0,0,0,.7)]"
                 />
