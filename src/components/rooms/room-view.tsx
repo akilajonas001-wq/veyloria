@@ -6,10 +6,10 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowUpRight,
   Ban,
   BookOpenText,
   Check,
-  ChevronDown,
   Clock,
   Copy,
   Crown,
@@ -24,6 +24,8 @@ import {
   Pencil,
   Plus,
   Save,
+  Search,
+  SearchX,
   Send,
   Settings2,
   Shield,
@@ -157,6 +159,7 @@ export type RoomModerationData = {
 export type RoomSheetInfo = {
   id: string;
   user_id: string;
+  room_id: string | null;
   name: string;
   is_default: boolean;
   data: Record<string, string>;
@@ -209,6 +212,47 @@ function dayLabel(value: string) {
     month: "long",
     year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
   });
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function sheetCharacterName(sheet: Pick<RoomSheetInfo, "data" | "name" | "rpg_name" | "username">) {
+  return sheet.data?.character_name?.trim() || sheet.name || sheet.rpg_name || sheet.username;
+}
+
+function matchRange(text: string, term: string): [number, number] | null {
+  if (!term) return null;
+  const normalized = normalizeSearch(text);
+  const start = normalized.indexOf(term);
+  if (start < 0) return null;
+  const end = start + term.length;
+  let count = 0;
+  let from = -1;
+  let to = text.length;
+  for (let index = 0; index < text.length; index += 1) {
+    const length = normalizeSearch(text[index]).length;
+    if (from < 0 && count + length > start) from = index;
+    count += length;
+    if (count >= end) {
+      to = index + 1;
+      break;
+    }
+  }
+  return from >= 0 ? [from, to] : null;
+}
+
+function HighlightMatch({ text, term }: { text: string; term: string }) {
+  const range = matchRange(text, term);
+  if (!range) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, range[0])}
+      <mark className="rounded-[2px] bg-violet-400/25 px-[1px] text-violet-100">{text.slice(range[0], range[1])}</mark>
+      {text.slice(range[1])}
+    </>
+  );
 }
 
 function sameDay(a: string, b: string) {
@@ -318,7 +362,10 @@ export function RoomView({
   const [sheetName, setSheetName] = useState("");
   const [sheetData, setSheetData] = useState<Record<string, string>>(EMPTY_SHEET);
   const [sheetBusy, setSheetBusy] = useState(false);
-  const [expandedSheet, setExpandedSheet] = useState<string | null>(null);
+  const [sheetPublic, setSheetPublic] = useState(false);
+  const [sheetSearch, setSheetSearch] = useState("");
+  const [sheetDetail, setSheetDetail] = useState<RoomSheetInfo | null>(null);
+  const [sheetDeleteTarget, setSheetDeleteTarget] = useState<RoomSheetInfo | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -333,6 +380,37 @@ export function RoomView({
   const muted = Boolean(mutedUntil && new Date(mutedUntil).getTime() > Date.now());
   const onlineMembers = members.filter((member) => member.presence === "online").length;
   const selfMember = members.find((member) => member.id === currentUserId);
+
+  const sheetSearchTerm = normalizeSearch(sheetSearch.trim());
+  const sheetGroups = useMemo(() => {
+    const byMember = new Map<string, { member: RoomMemberInfo | null; sheets: RoomSheetInfo[] }>();
+    for (const sheet of sheets) {
+      const character = sheetCharacterName(sheet);
+      const haystack = normalizeSearch(
+        [sheet.username, sheet.rpg_name ?? "", sheet.name, character, sheet.data?.race ?? "", sheet.data?.class ?? ""].join(" ")
+      );
+      if (sheetSearchTerm && !haystack.includes(sheetSearchTerm)) continue;
+      const group = byMember.get(sheet.user_id) ?? {
+        member: members.find((member) => member.id === sheet.user_id) ?? null,
+        sheets: [],
+      };
+      group.sheets.push(sheet);
+      byMember.set(sheet.user_id, group);
+    }
+    const groups = [...byMember.values()];
+    for (const group of groups) {
+      group.sheets.sort((a, b) => Number(b.is_default) - Number(a.is_default) || new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+    }
+    groups.sort((a, b) => {
+      const aSelf = a.sheets[0].user_id === currentUserId;
+      const bSelf = b.sheets[0].user_id === currentUserId;
+      if (aSelf !== bSelf) return aSelf ? -1 : 1;
+      return a.sheets[0].username.localeCompare(b.sheets[0].username, "pt-BR");
+    });
+    return groups;
+  }, [sheets, members, sheetSearchTerm, currentUserId]);
+  const visibleSheetCount = sheetGroups.reduce((total, group) => total + group.sheets.length, 0);
+  const sheetDetailMember = sheetDetail ? members.find((member) => member.id === sheetDetail.user_id) ?? null : null;
 
   const activeWarnings = useMemo(() => {
     const map = new Map<string, number>();
@@ -759,13 +837,16 @@ export function RoomView({
     setEditingSheet(null);
     setSheetName(selfMember?.rpg_name ? `Ficha de ${selfMember.rpg_name}` : "Minha ficha");
     setSheetData({ ...EMPTY_SHEET });
+    setSheetPublic(false);
     setSheetModalOpen(true);
   }
 
   function openEditSheet(sheet: RoomSheetInfo) {
+    setSheetDetail(null);
     setEditingSheet(sheet);
     setSheetName(sheet.name);
     setSheetData({ ...EMPTY_SHEET, ...(sheet.data ?? {}) });
+    setSheetPublic(!sheet.room_id);
     setSheetModalOpen(true);
   }
 
@@ -776,24 +857,25 @@ export function RoomView({
     }
     setSheetBusy(true);
     try {
+      const targetRoomId = sheetPublic ? null : room.id;
       if (editingSheet) {
         await postJson("/api/sheets", {
           action: "update",
           sheetId: editingSheet.id,
           name: sheetName.trim(),
-          roomId: room.id,
+          roomId: targetRoomId,
           data: sheetData,
         });
-        toast.success("Ficha atualizada.");
+        toast.success(sheetPublic ? "Ficha pública atualizada." : "Ficha da sala atualizada.");
       } else {
         await postJson("/api/sheets", {
           action: "create",
           name: sheetName.trim(),
-          roomId: room.id,
+          roomId: targetRoomId,
           data: sheetData,
           isDefault: false,
         });
-        toast.success("Ficha criada.");
+        toast.success(sheetPublic ? "Ficha pública criada." : "Ficha criada nesta sala.");
       }
       setSheetModalOpen(false);
       await loadSheetList();
@@ -818,6 +900,8 @@ export function RoomView({
     try {
       await postJson("/api/sheets", { action: "delete", sheetId: sheet.id });
       setSheets((current) => current.filter((item) => item.id !== sheet.id));
+      setSheetDetail((current) => (current?.id === sheet.id ? null : current));
+      setSheetDeleteTarget(null);
       toast.success("Ficha excluída.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível excluir a ficha.");
@@ -1128,7 +1212,7 @@ export function RoomView({
     </div>
   ) : null;
 
-  const panelContent = (
+  const renderPanelContent = (overlay = false) => (
     <div className="flex h-full flex-col">
       <div className="border-b border-white/[0.06] px-3 pt-3">
         <div className="mb-2 flex items-center justify-between">
@@ -1152,7 +1236,7 @@ export function RoomView({
           ]).map(({ key, label, icon: Icon }) => (
             <button
               key={key}
-              onClick={() => { setPanelTab(key); setPanelOpen(true); }}
+              onClick={() => { setPanelTab(key); if (overlay) setPanelOpen(true); }}
               className={cn(
                 "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[9px] font-medium transition",
                 panelTab === key ? "bg-violet-500/15 text-violet-100" : "text-mist/40 hover:text-silver"
@@ -1172,58 +1256,101 @@ export function RoomView({
               onClick={openCreateSheet}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-violet-300/20 bg-violet-500/[0.04] px-3 py-2.5 text-[10px] font-medium text-violet-200/70 transition hover:bg-violet-500/[0.09]"
             >
-              <Plus size={11} /> Criar minha ficha nesta sala
+              <Plus size={11} /> Criar minha ficha
             </button>
+
+            <div className="relative">
+              <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mist/30" />
+              <input
+                value={sheetSearch}
+                onChange={(event) => setSheetSearch(event.target.value)}
+                placeholder="Buscar membro ou personagem..."
+                aria-label="Buscar fichas da sala"
+                className="w-full rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 pl-7 pr-7 text-[10px] text-silver placeholder:text-mist/30 transition focus:border-violet-300/25 focus:bg-white/[0.05] focus:outline-none"
+              />
+              {sheetSearch && (
+                <button
+                  onClick={() => setSheetSearch("")}
+                  aria-label="Limpar busca de fichas"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-mist/30 transition hover:text-silver"
+                >
+                  <X size={10} />
+                </button>
+              )}
+            </div>
+
+            {sheets.length > 0 && (
+              <p className="px-0.5 text-[8px] uppercase tracking-[0.14em] text-mist/30">
+                {sheetGroups.length} {sheetGroups.length === 1 ? "membro" : "membros"} · {visibleSheetCount} {visibleSheetCount === 1 ? "ficha" : "fichas"}
+              </p>
+            )}
+
             {sheets.length === 0 ? (
               <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-6 text-center text-[10px] leading-relaxed text-mist/30">
-                Nenhuma ficha desta sala ainda. Crie a sua para registrar seu personagem.
+                Nenhuma ficha visível ainda. Crie a sua para registrar seu personagem.
               </p>
+            ) : sheetGroups.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/[0.07] px-3 py-6 text-center">
+                <SearchX size={16} className="mx-auto text-mist/25" />
+                <p className="mt-1.5 text-[10px] leading-relaxed text-mist/40">Nenhuma ficha encontrada para “{sheetSearch.trim()}”.</p>
+                <button onClick={() => setSheetSearch("")} className="mt-2 text-[9px] font-medium text-violet-300/80 transition hover:text-violet-200">
+                  Limpar busca
+                </button>
+              </div>
             ) : (
-              sheets.map((sheet) => {
-                const own = sheet.user_id === currentUserId;
-                const expanded = expandedSheet === sheet.id;
-                const character = sheet.data?.character_name || sheet.rpg_name || sheet.username;
+              sheetGroups.map(({ member, sheets: memberSheets }) => {
+                const head = memberSheets[0];
+                const isSelf = head.user_id === currentUserId;
                 return (
-                  <div key={sheet.id} className="overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.018]">
-                    <button
-                      onClick={() => setExpandedSheet(expanded ? null : sheet.id)}
-                      className="flex w-full items-center gap-2 p-2.5 text-left"
-                    >
-                      <Avatar username={sheet.username} src={sheet.avatar_url} size="xs" />
+                  <div key={head.user_id} className="overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.018]">
+                    <div className="flex items-center gap-2 border-b border-white/[0.04] px-2.5 py-2">
+                      <Avatar
+                        username={head.username}
+                        src={member?.avatar_url ?? head.avatar_url}
+                        frameClass={member?.frame_css_class}
+                        frameImage={member?.frame_image_url}
+                        position={member?.avatar_framing}
+                        size="xs"
+                      />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[10px] font-semibold text-silver/85">{sheet.name}</span>
-                        <span className="block truncate text-[8px] text-mist/30">{character} · #{sheet.username}</span>
+                        <span className="block truncate text-[10px] font-semibold text-silver/85">
+                          <HighlightMatch text={head.username} term={sheetSearchTerm} />
+                          {isSelf && <span className="ml-1 text-[8px] font-normal text-violet-200/45">você</span>}
+                        </span>
+                        {head.rpg_name && (
+                          <span className="block truncate text-[8px] text-mist/35">
+                            <HighlightMatch text={head.rpg_name} term={sheetSearchTerm} />
+                          </span>
+                        )}
                       </span>
-                      {own && <span className="chip !px-1.5 !py-0.5 !text-[7px] text-violet-200/60">Sua</span>}
-                      <ChevronDown size={11} className={cn("shrink-0 text-mist/30 transition", expanded && "rotate-180")} />
-                    </button>
-                    {expanded && (
-                      <div className="space-y-1.5 border-t border-white/[0.05] px-3 py-2.5">
-                        {SHEET_FIELDS.filter((field) => sheet.data?.[field.key]).map((field) => (
-                          <div key={field.key}>
-                            <p className="text-[8px] uppercase tracking-[0.12em] text-mist/25">{field.label}</p>
-                            <p className="whitespace-pre-wrap break-words text-[10px] leading-4 text-mist/60">{sheet.data[field.key]}</p>
-                          </div>
-                        ))}
-                        <div className="flex items-center justify-between gap-2 pt-1">
-                          <span className="text-[8px] text-mist/20">atualizada {timeAgo(sheet.updated_at)}</span>
-                          {own && (
-                            <span className="flex gap-1">
-                              <button onClick={() => openEditSheet(sheet)} className="rounded px-1.5 py-0.5 text-[8px] text-violet-300/60 hover:bg-violet-500/10 hover:text-violet-200">
-                                Editar
-                              </button>
-                              <button
-                                onClick={() => deleteSheet(sheet)}
-                                disabled={actionBusy === `sheet:${sheet.id}`}
-                                className="rounded px-1.5 py-0.5 text-[8px] text-rose-300/60 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
-                              >
-                                Excluir
-                              </button>
+                      <span className="shrink-0 rounded-full bg-white/[0.04] px-1.5 py-0.5 text-[8px] text-mist/35" title={`${memberSheets.length} ficha(s)`}>
+                        {memberSheets.length}
+                      </span>
+                    </div>
+                    <div className="space-y-0.5 p-1.5">
+                      {memberSheets.map((sheet) => {
+                        const character = sheetCharacterName(sheet);
+                        return (
+                          <button
+                            key={sheet.id}
+                            onClick={() => setSheetDetail(sheet)}
+                            className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-white/[0.04]"
+                          >
+                            <BookOpenText size={10} className="shrink-0 text-ice/45" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[10px] text-silver/80">
+                                <HighlightMatch text={character} term={sheetSearchTerm} />
+                              </span>
+                              <span className="block truncate text-[8px] text-mist/30">
+                                {sheet.name !== character ? `${sheet.name} · ` : ""}
+                                {sheet.room_id ? "nesta sala" : "todas as salas"} · {timeAgo(sheet.updated_at)}
+                              </span>
                             </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                            {sheet.is_default && <Star size={9} className="shrink-0 text-gold/60" />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })
@@ -1667,12 +1794,12 @@ export function RoomView({
         </div>
 
         <aside className="hidden w-80 shrink-0 border-l border-white/[0.07] bg-[#070a14]/55 xl:block">
-          {panelContent}
+          {renderPanelContent()}
         </aside>
       </div>
 
       <Modal open={panelOpen} onClose={() => setPanelOpen(false)} title={room.name} size="sm" description="Membros, fichas e moderação da sala.">
-        <div className="max-h-[68vh] -mx-1">{panelContent}</div>
+        <div className="max-h-[68vh] -mx-1">{renderPanelContent(true)}</div>
       </Modal>
 
       <Modal
@@ -1860,8 +1987,10 @@ export function RoomView({
       <Modal
         open={sheetModalOpen}
         onClose={() => setSheetModalOpen(false)}
-        title={editingSheet ? "Editar ficha" : "Nova ficha da sala"}
-        description={`A ficha ficará vinculada a “${room.name}” e visível aos membros.`}
+        title={editingSheet ? "Editar ficha" : "Nova ficha"}
+        description={sheetPublic
+          ? "A ficha ficará pública: aparece no seu perfil e em todas as salas que você participa."
+          : `A ficha ficará vinculada a “${room.name}” e visível apenas aos membros dela.`}
         size="lg"
         footer={
           <div className="flex justify-end gap-2">
@@ -1873,6 +2002,32 @@ export function RoomView({
         }
       >
         <div className="space-y-4">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label
+              className={cn(
+                "cursor-pointer rounded-xl border px-3 py-2.5 transition",
+                !sheetPublic ? "border-violet-300/30 bg-violet-500/[0.07]" : "border-white/[0.07] bg-white/[0.02] hover:border-white/15"
+              )}
+            >
+              <input type="radio" name="sheet-visibility" checked={!sheetPublic} onChange={() => setSheetPublic(false)} className="sr-only" />
+              <span className="flex items-center gap-1.5 text-[11px] font-medium text-silver">
+                <LockKeyhole size={11} className="text-ice/60" /> Apenas nesta sala
+              </span>
+              <span className="mt-0.5 block text-[9px] leading-relaxed text-mist/40">Visível somente para os membros desta sala.</span>
+            </label>
+            <label
+              className={cn(
+                "cursor-pointer rounded-xl border px-3 py-2.5 transition",
+                sheetPublic ? "border-violet-300/30 bg-violet-500/[0.07]" : "border-white/[0.07] bg-white/[0.02] hover:border-white/15"
+              )}
+            >
+              <input type="radio" name="sheet-visibility" checked={sheetPublic} onChange={() => setSheetPublic(true)} className="sr-only" />
+              <span className="flex items-center gap-1.5 text-[11px] font-medium text-silver">
+                <Globe2 size={11} className="text-ice/60" /> Pública para todas as salas
+              </span>
+              <span className="mt-0.5 block text-[9px] leading-relaxed text-mist/40">Aparece no seu perfil e nas fichas de todas as salas.</span>
+            </label>
+          </div>
           <div>
             <label className="field-label" htmlFor="sheet-name">Nome da ficha</label>
             <input id="sheet-name" value={sheetName} onChange={(event) => setSheetName(event.target.value)} maxLength={60} className="field" />
@@ -1905,6 +2060,107 @@ export function RoomView({
           </div>
         </div>
       </Modal>
+
+      <Modal
+        open={Boolean(sheetDetail)}
+        onClose={() => setSheetDetail(null)}
+        title={sheetDetail ? sheetCharacterName(sheetDetail) : "Ficha"}
+        description={sheetDetail
+          ? `Ficha de #${sheetDetail.username}${sheetDetail.name !== sheetCharacterName(sheetDetail) ? ` · ${sheetDetail.name}` : ""}`
+          : ""}
+        size="lg"
+        footer={
+          sheetDetail ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/profile/${sheetDetail.username}`}
+                onClick={() => setSheetDetail(null)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-mist transition hover:text-silver"
+              >
+                <ArrowUpRight size={12} /> Ver perfil
+              </Link>
+              <div className="ml-auto flex items-center gap-2">
+                {sheetDetail.user_id === currentUserId && (
+                  <>
+                    <Button variant="secondary" onClick={() => openEditSheet(sheetDetail)} className="!text-xs">
+                      <Pencil size={12} /> Editar
+                    </Button>
+                    <Button variant="ghost" onClick={() => setSheetDeleteTarget(sheetDetail)} className="!text-xs !text-rose-300/70">
+                      <Trash2 size={12} /> Excluir
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : null
+        }
+      >
+        {sheetDetail && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+              <Avatar
+                username={sheetDetail.username}
+                src={sheetDetailMember?.avatar_url ?? sheetDetail.avatar_url}
+                frameClass={sheetDetailMember?.frame_css_class}
+                frameImage={sheetDetailMember?.frame_image_url}
+                position={sheetDetailMember?.avatar_framing}
+                presence={sheetDetailMember?.presence}
+                size="md"
+              />
+              <div className="min-w-0 flex-1">
+                <Link href={`/profile/${sheetDetail.username}`} onClick={() => setSheetDetail(null)} className="block truncate text-sm font-semibold text-silver transition hover:text-white">
+                  #{sheetDetail.username}
+                </Link>
+                {sheetDetail.rpg_name && <p className="truncate text-[11px] text-mist/45">{sheetDetail.rpg_name}</p>}
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className="chip !gap-1 !px-2 !py-0.5 !text-[8px]">
+                    {sheetDetail.room_id ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
+                    {sheetDetail.room_id ? "Nesta sala" : "Todas as salas"}
+                  </span>
+                  {sheetDetail.is_default && (
+                    <span className="chip !gap-1 !px-2 !py-0.5 !text-[8px] text-gold/70"><Star size={8} /> Padrão</span>
+                  )}
+                  {sheetDetailMember && (
+                    <span className={cn("chip !px-2 !py-0.5 !text-[8px]", sheetDetailMember.presence === "online" ? "text-emerald-300/70" : "text-mist/40")}>
+                      {getPresenceLabel(sheetDetailMember.presence)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {SHEET_FIELDS.filter((field) => field.key !== "character_name" && sheetDetail.data?.[field.key]?.trim()).length === 0 ? (
+              <p className="rounded-xl border border-dashed border-white/[0.07] px-4 py-6 text-center text-[11px] text-mist/35">
+                Esta ficha ainda não tem campos preenchidos além do nome.
+              </p>
+            ) : (
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {SHEET_FIELDS.filter((field) => field.key !== "character_name" && sheetDetail.data?.[field.key]?.trim()).map((field) => (
+                  <div key={field.key} className={field.multiline ? "sm:col-span-2" : ""}>
+                    <dt className="text-[9px] font-semibold uppercase tracking-[0.16em] text-mist/35">{field.label}</dt>
+                    <dd className="message-body mt-0.5 text-[12px] leading-5 text-mist/75">{sheetDetail.data[field.key]}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            <p className="text-[9px] text-mist/25">Atualizada em {formatDateTime(sheetDetail.updated_at)}</p>
+          </div>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(sheetDeleteTarget)}
+        onClose={() => setSheetDeleteTarget(null)}
+        onConfirm={() => sheetDeleteTarget && deleteSheet(sheetDeleteTarget)}
+        title="Excluir ficha"
+        description={sheetDeleteTarget
+          ? `A ficha “${sheetCharacterName(sheetDeleteTarget)}” será removida ${sheetDeleteTarget.room_id ? "desta sala" : "do seu perfil e de todas as salas"}.`
+          : ""}
+        confirmLabel="Excluir"
+        danger
+        loading={Boolean(sheetDeleteTarget) && actionBusy === `sheet:${sheetDeleteTarget?.id}`}
+      />
 
       <Modal
         open={Boolean(warnTarget)}
