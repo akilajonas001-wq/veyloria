@@ -52,6 +52,9 @@ const ROOM_TYPES = [
   "room_update",
   "room_deleted",
   "room_join",
+  "room_subroom_request",
+  "room_subroom_approved",
+  "room_subroom_rejected",
 ];
 const SOCIAL_TYPES = ["profile_like", "comment", "comment_like"];
 const MODERATION_TYPES = ["moderation", "report_update"];
@@ -116,7 +119,10 @@ export function NotificationsView({ notifications: initial, isStaff }: { notific
       return `/profile/${notification.actor_username}`;
     }
     if (ROOM_TYPES.includes(notification.type)) {
-      if (typeof data.roomId === "string") return `/rooms/${data.roomId}`;
+      if (typeof data.roomId === "string") {
+        const subroom = typeof data.subroomId === "string" ? `?subroom=${data.subroomId}` : "";
+        return `/rooms/${data.roomId}${subroom}`;
+      }
       if (notification.entity_id && notification.entity_type !== "room_invitation") return `/rooms/${notification.entity_id}`;
     }
     if ((notification.type === "title_grant" || notification.type === "frame_grant") && notification.actor_username) {

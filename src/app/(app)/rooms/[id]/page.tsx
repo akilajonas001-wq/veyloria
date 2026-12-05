@@ -13,6 +13,7 @@ import {
   type RoomMessageInfo,
   type RoomModerationData,
   type RoomSheetInfo,
+  type RoomSubroomInfo,
 } from "@/components/rooms/room-view";
 
 export const dynamic = "force-dynamic";
@@ -23,9 +24,16 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: room?.name ?? "Sala" };
 }
 
-export default async function RoomPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function RoomPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ subroom?: string }>;
+}) {
   const viewer = await requireUser();
   const { id } = await params;
+  const { subroom: requestedSubroom } = await searchParams;
 
   const room = await one<RoomDetail & { member_count: number }>(
     `SELECT r.id, r.public_id, r.invite_code, r.name, r.description, r.cover_url, r.background_url,
@@ -57,7 +65,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
     return <RoomPreview room={normalizedRoom} banned={Boolean(ban)} pending={Boolean(pending)} />;
   }
 
-  const [members, rows, favorite, mute, sheets] = await Promise.all([
+  const [members, rows, favorite, mute, sheets, subrooms] = await Promise.all([
     query<RoomMemberInfo>(
       `SELECT u.id, u.username, p.rpg_name, rm.role, p.avatar_url, p.avatar_framing,
               f.css_class AS frame_css_class, f.image_url AS frame_image_url,
@@ -76,7 +84,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
       [id]
     ),
     query<RoomMessageInfo>(
-      `SELECT m.id, m.seq::text, m.room_id, m.author_id, m.content, m.kind, m.image_url,
+      `SELECT m.id, m.seq::text, m.room_id, m.subroom_id, m.author_id, m.content, m.kind, m.image_url,
               m.is_highlighted, m.edited_at, m.deleted_at, m.created_at,
               u.username, p.rpg_name, p.avatar_url,
               f.css_class AS frame_css_class, f.image_url AS frame_image_url,
@@ -86,7 +94,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
          JOIN profiles p ON p.user_id = u.id
          LEFT JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = m.author_id
          LEFT JOIN frames f ON f.id = p.equipped_frame_id
-        WHERE m.room_id = $1
+        WHERE m.room_id = $1 AND m.subroom_id IS NULL
         ORDER BY m.seq DESC
         LIMIT 41`,
       [id]
@@ -112,6 +120,23 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
         ORDER BY s.is_default DESC, s.updated_at DESC
         LIMIT 120`,
       [id]
+    ),
+    query<RoomSubroomInfo>(
+      `SELECT s.id, s.room_id, s.name, s.description, s.image_url, s.cover_url, s.status,
+              s.created_by, u.username AS created_by_username, s.reviewed_at,
+              s.rejection_reason, s.created_at
+         FROM room_subrooms s
+         JOIN users u ON u.id = s.created_by
+        WHERE s.room_id = $1
+          AND s.deleted_at IS NULL
+          AND (
+            s.status = 'active'
+            OR (s.status = 'pending' AND ($3::boolean OR s.created_by = $2))
+            OR (s.status = 'rejected' AND s.created_by = $2)
+          )
+        ORDER BY CASE s.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+                 s.created_at ASC`,
+      [id, viewer.id, membership.role === "owner"]
     ),
   ]);
 
@@ -167,6 +192,10 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
 
   const hasMore = rows.length > 40;
   const page = rows.slice(0, 40).reverse();
+  const initialSubroomId =
+    requestedSubroom && subrooms.some((item) => item.id === requestedSubroom && item.status === "active")
+      ? requestedSubroom
+      : null;
   const titleMap = await getEquippedTitlesForUsers(page.map((message) => message.author_id));
   const messages: RoomMessageInfo[] = page.map((message) => ({
     ...message,
@@ -195,6 +224,12 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
         ...sheet,
         updated_at: new Date(sheet.updated_at).toISOString(),
       }))}
+      initialSubrooms={subrooms.map((subroom) => ({
+        ...subroom,
+        reviewed_at: subroom.reviewed_at ? new Date(subroom.reviewed_at).toISOString() : null,
+        created_at: new Date(subroom.created_at).toISOString(),
+      }))}
+      initialSubroomId={initialSubroomId}
     />
   );
 }

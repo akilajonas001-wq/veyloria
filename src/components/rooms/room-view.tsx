@@ -14,9 +14,11 @@ import {
   Clock,
   Copy,
   Crown,
+  DoorOpen,
   Flag,
   Globe2,
   ImagePlus,
+  Layers,
   Link2,
   Loader2,
   LockKeyhole,
@@ -91,6 +93,7 @@ export type RoomMessageInfo = {
   id: string;
   seq: string;
   room_id: string;
+  subroom_id: string | null;
   author_id: string;
   content: string;
   kind: "text" | "ic" | "ooc" | "system";
@@ -169,6 +172,21 @@ export type RoomSheetInfo = {
   username: string;
   avatar_url: string | null;
   rpg_name: string | null;
+};
+
+export type RoomSubroomInfo = {
+  id: string;
+  room_id: string;
+  name: string;
+  description: string;
+  image_url: string | null;
+  cover_url: string | null;
+  status: "active" | "pending" | "rejected";
+  created_by: string;
+  created_by_username: string;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  created_at: string;
 };
 
 type PanelTab = "members" | "sheets" | "moderation";
@@ -284,6 +302,8 @@ export function RoomView({
   mutedUntil: initialMutedUntil,
   initialModeration,
   initialSheets,
+  initialSubrooms,
+  initialSubroomId,
 }: {
   room: RoomDetail;
   role: RoomRole;
@@ -296,6 +316,8 @@ export function RoomView({
   mutedUntil: string | null;
   initialModeration: RoomModerationData | null;
   initialSheets: RoomSheetInfo[];
+  initialSubrooms: RoomSubroomInfo[];
+  initialSubroomId: string | null;
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
@@ -370,12 +392,32 @@ export function RoomView({
   const [sheetDetail, setSheetDetail] = useState<RoomSheetInfo | null>(null);
   const [sheetDeleteTarget, setSheetDeleteTarget] = useState<RoomSheetInfo | null>(null);
 
+  const [subrooms, setSubrooms] = useState<RoomSubroomInfo[]>(initialSubrooms);
+  const [activeSubroomId, setActiveSubroomId] = useState<string | null>(initialSubroomId);
+  const [loadingSubroom, setLoadingSubroom] = useState(Boolean(initialSubroomId));
+  const [subroomsOpen, setSubroomsOpen] = useState(false);
+  const [subroomModalOpen, setSubroomModalOpen] = useState(false);
+  const [subroomName, setSubroomName] = useState("");
+  const [subroomDescription, setSubroomDescription] = useState("");
+  const [subroomImage, setSubroomImage] = useState<string | null>(null);
+  const [subroomCover, setSubroomCover] = useState<string | null>(null);
+  const [subroomBusy, setSubroomBusy] = useState(false);
+  const [uploadingSubroom, setUploadingSubroom] = useState<"image" | "cover" | null>(null);
+  const [subroomDeleteTarget, setSubroomDeleteTarget] = useState<RoomSubroomInfo | null>(null);
+  const [subroomRejectTarget, setSubroomRejectTarget] = useState<RoomSubroomInfo | null>(null);
+  const [subroomRejectReason, setSubroomRejectReason] = useState("");
+  const [subroomGuide, setSubroomGuide] = useState<RoomSubroomInfo | null>(null);
+  const [subroomActionBusy, setSubroomActionBusy] = useState<string | null>(null);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
   const backgroundInput = useRef<HTMLInputElement>(null);
+  const subroomImageInput = useRef<HTMLInputElement>(null);
+  const subroomCoverInput = useRef<HTMLInputElement>(null);
+  const switchedSubroomRef = useRef(false);
 
   const isOwner = role === "owner";
   const canManage = role === "owner" || role === "admin";
@@ -414,6 +456,19 @@ export function RoomView({
   }, [sheets, members, sheetSearchTerm, currentUserId]);
   const visibleSheetCount = sheetGroups.reduce((total, group) => total + group.sheets.length, 0);
   const sheetDetailMember = sheetDetail ? members.find((member) => member.id === sheetDetail.user_id) ?? null : null;
+
+  const activeSubrooms = useMemo(() => subrooms.filter((item) => item.status === "active"), [subrooms]);
+  const pendingSubrooms = useMemo(() => subrooms.filter((item) => item.status === "pending"), [subrooms]);
+  const ownSubroomRequests = useMemo(
+    () => subrooms.filter((item) => item.status !== "active" && item.created_by === currentUserId),
+    [subrooms, currentUserId]
+  );
+  const myPendingSubrooms = useMemo(
+    () => ownSubroomRequests.filter((item) => item.status === "pending"),
+    [ownSubroomRequests]
+  );
+  const activeSubroom = activeSubroomId ? subrooms.find((item) => item.id === activeSubroomId) ?? null : null;
+  const canCreateSubroomDirect = canManage || isStaff;
 
   useEffect(() => {
     setCollapsedSearchMembers(new Set());
@@ -454,12 +509,14 @@ export function RoomView({
 
   const loadLatest = useCallback(async () => {
     try {
-      const data = await apiFetch<{ messages: RoomMessageInfo[] }>(`/api/rooms/${room.id}/messages?limit=40`);
+      const params = new URLSearchParams({ limit: "40" });
+      if (activeSubroomId) params.set("subroomId", activeSubroomId);
+      const data = await apiFetch<{ messages: RoomMessageInfo[] }>(`/api/rooms/${room.id}/messages?${params.toString()}`);
       setMessages((current) => mergeMessages(current, data.messages));
     } catch {
       // A próxima atualização ou reconexão resolve.
     }
-  }, [room.id]);
+  }, [activeSubroomId, room.id]);
 
   const loadDetails = useCallback(async () => {
     try {
@@ -480,6 +537,34 @@ export function RoomView({
     }
   }, [canModerate, currentUserId, room.id]);
 
+  const loadSubrooms = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ subrooms: RoomSubroomInfo[] }>(`/api/rooms/${room.id}/subrooms`);
+      setSubrooms(data.subrooms);
+      setActiveSubroomId((current) => {
+        if (!current) return current;
+        const stillActive = data.subrooms.some((item) => item.id === current && item.status === "active");
+        if (!stillActive) switchedSubroomRef.current = true;
+        return stillActive ? current : null;
+      });
+    } catch {
+      // Silencioso: mantém a última lista conhecida.
+    }
+  }, [room.id]);
+
+  function switchSubroom(subroomId: string | null) {
+    if (subroomId === activeSubroomId) {
+      setSubroomsOpen(false);
+      return;
+    }
+    switchedSubroomRef.current = true;
+    setLoadingSubroom(true);
+    setActiveSubroomId(subroomId);
+    setMessages([]);
+    setHasMore(false);
+    setSubroomsOpen(false);
+  }
+
   const markRead = useCallback(() => {
     postJson(`/api/rooms/${room.id}/read`, {}).catch(() => {});
   }, [room.id]);
@@ -487,6 +572,30 @@ export function RoomView({
   const scrollToBottom = useCallback((smooth = false) => {
     bottomRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" });
   }, []);
+
+  useEffect(() => {
+    if (!activeSubroomId && !switchedSubroomRef.current) return;
+    let cancelled = false;
+    setLoadingSubroom(true);
+    const params = new URLSearchParams({ limit: "40" });
+    if (activeSubroomId) params.set("subroomId", activeSubroomId);
+    apiFetch<{ messages: RoomMessageInfo[]; hasMore: boolean }>(`/api/rooms/${room.id}/messages?${params.toString()}`)
+      .then((data) => {
+        if (cancelled) return;
+        setMessages(data.messages);
+        setHasMore(data.hasMore);
+        requestAnimationFrame(() => scrollToBottom());
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(error instanceof Error ? error.message : "Não foi possível carregar as mensagens.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSubroom(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSubroomId, room.id, scrollToBottom]);
 
   useEffect(() => {
     markRead();
@@ -520,13 +629,16 @@ export function RoomView({
       ) {
         loadDetails();
       }
+      if (detail.type === "room:subrooms") {
+        loadSubrooms();
+      }
       if (detail.type === "room:updated") {
         router.refresh();
       }
     }
     window.addEventListener("veyloria:event", onEvent);
     return () => window.removeEventListener("veyloria:event", onEvent);
-  }, [loadDetails, loadLatest, room.id, router]);
+  }, [loadDetails, loadLatest, loadSubrooms, room.id, router]);
 
   useEffect(() => {
     if (nearBottom && document.visibilityState === "visible") {
@@ -540,8 +652,10 @@ export function RoomView({
     setLoadingOlder(true);
     const previousHeight = scrollRef.current?.scrollHeight ?? 0;
     try {
+      const params = new URLSearchParams({ before: messages[0].seq, limit: "40" });
+      if (activeSubroomId) params.set("subroomId", activeSubroomId);
       const data = await apiFetch<{ messages: RoomMessageInfo[]; hasMore: boolean }>(
-        `/api/rooms/${room.id}/messages?before=${messages[0].seq}&limit=40`
+        `/api/rooms/${room.id}/messages?${params.toString()}`
       );
       setMessages((current) => mergeMessages(data.messages, current));
       setHasMore(data.hasMore);
@@ -607,7 +721,7 @@ export function RoomView({
     if (!content && !image) return;
     setSending(true);
     try {
-      await postJson(`/api/rooms/${room.id}/messages`, { content, kind, imageUrl: image });
+      await postJson(`/api/rooms/${room.id}/messages`, { content, kind, imageUrl: image, subroomId: activeSubroomId });
       setText("");
       setImage(null);
       await loadLatest();
@@ -940,6 +1054,114 @@ export function RoomView({
     } finally {
       setActionBusy(null);
     }
+  }
+
+  function openSubroomModal() {
+    setSubroomName("");
+    setSubroomDescription("");
+    setSubroomImage(null);
+    setSubroomCover(null);
+    setSubroomModalOpen(true);
+  }
+
+  async function uploadSubroomFile(kind: "image" | "cover", file?: File | null) {
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      toast.error("A imagem deve ter no máximo 6 MB.");
+      return;
+    }
+    setUploadingSubroom(kind);
+    try {
+      const { url } = await uploadImage(file, "subrooms");
+      if (kind === "image") setSubroomImage(url);
+      else setSubroomCover(url);
+      toast.success(kind === "image" ? "Foto enviada." : "Capa do chat enviada.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a imagem.");
+    } finally {
+      setUploadingSubroom(null);
+    }
+  }
+
+  async function saveSubroom() {
+    if (subroomName.trim().length < 3) {
+      toast.error("O nome da sub-sala deve ter pelo menos 3 caracteres.");
+      return;
+    }
+    setSubroomBusy(true);
+    try {
+      const data = await postJson<{ subroom: RoomSubroomInfo; pending: boolean }>(
+        `/api/rooms/${room.id}/subrooms`,
+        {
+          action: "create",
+          name: subroomName.trim(),
+          description: subroomDescription.trim(),
+          imageUrl: subroomImage,
+          coverUrl: subroomCover,
+        }
+      );
+      setSubroomModalOpen(false);
+      await loadSubrooms();
+      if (data.pending) {
+        toast.success("Pedido enviado. O proprietário da sala irá analisar.");
+      } else {
+        toast.success("Sub-sala criada.");
+        switchSubroom(data.subroom.id);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível criar a sub-sala.");
+    } finally {
+      setSubroomBusy(false);
+    }
+  }
+
+  async function runSubroomAction(
+    action: "approve" | "reject" | "delete" | "cancel",
+    subroom: RoomSubroomInfo,
+    reason?: string
+  ) {
+    setSubroomActionBusy(`${action}:${subroom.id}`);
+    try {
+      await postJson(`/api/rooms/${room.id}/subrooms`, {
+        action,
+        subroomId: subroom.id,
+        ...(reason !== undefined ? { reason } : {}),
+      });
+      if ((action === "delete" || action === "cancel") && activeSubroomId === subroom.id) {
+        switchSubroom(null);
+      }
+      await loadSubrooms();
+      toast.success(
+        action === "approve"
+          ? "Sub-sala aprovada."
+          : action === "reject"
+            ? "Pedido recusado."
+            : action === "cancel"
+              ? "Pedido removido."
+              : "Sub-sala excluída."
+      );
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível concluir a ação.");
+      return false;
+    } finally {
+      setSubroomActionBusy(null);
+    }
+  }
+
+  async function submitRejectSubroom() {
+    if (!subroomRejectTarget) return;
+    const ok = await runSubroomAction("reject", subroomRejectTarget, subroomRejectReason.trim());
+    if (ok) {
+      setSubroomRejectTarget(null);
+      setSubroomRejectReason("");
+    }
+  }
+
+  async function deleteSubroom() {
+    if (!subroomDeleteTarget) return;
+    const ok = await runSubroomAction("delete", subroomDeleteTarget);
+    if (ok) setSubroomDeleteTarget(null);
   }
 
   const renderedMessages = useMemo(() => {
@@ -1485,6 +1707,9 @@ export function RoomView({
             <IconButton label={favorite ? "Remover dos favoritos" : "Favoritar sala"} onClick={toggleFavorite} disabled={favoriteBusy}>
               <Star size={15} className={favorite ? "fill-gold text-gold" : ""} />
             </IconButton>
+            <IconButton label="Sub-salas" onClick={() => setSubroomsOpen(true)} className="hidden sm:inline-grid">
+              <Layers size={15} />
+            </IconButton>
             {canManage && (
               <>
                 <IconButton label="Copiar link de convite" onClick={copyInvite} className="hidden sm:inline-grid">
@@ -1513,8 +1738,134 @@ export function RoomView({
         </div>
       </header>
 
+      <div className="shrink-0 border-b border-white/[0.06] bg-[#070a14]/75">
+        <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 sm:px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            onClick={() => switchSubroom(null)}
+            aria-pressed={!activeSubroomId}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] transition",
+              !activeSubroomId
+                ? "border-violet-300/25 bg-violet-500/15 text-violet-100"
+                : "border-white/[0.07] bg-white/[0.02] text-mist/45 hover:text-silver"
+            )}
+          >
+            <MessageCircle size={11} /> Sala principal
+          </button>
+          {activeSubrooms.map((subroom) => (
+            <button
+              key={subroom.id}
+              type="button"
+              onClick={() => switchSubroom(subroom.id)}
+              aria-pressed={activeSubroomId === subroom.id}
+              title={subroom.description || subroom.name}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] transition",
+                activeSubroomId === subroom.id
+                  ? "border-violet-300/25 bg-violet-500/15 text-violet-100"
+                  : "border-white/[0.07] bg-white/[0.02] text-mist/45 hover:text-silver"
+              )}
+            >
+              {subroom.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={subroom.image_url} alt="" className="h-4 w-4 rounded-full object-cover" />
+              ) : (
+                <DoorOpen size={11} />
+              )}
+              <span className="max-w-36 truncate">{subroom.name}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={openSubroomModal}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-violet-300/25 bg-violet-500/[0.04] px-2.5 py-1 text-[10px] text-violet-200/70 transition hover:bg-violet-500/[0.1]"
+          >
+            <Plus size={11} /> <span className="hidden sm:inline">Nova sub-sala</span>
+            <span className="sm:hidden">Sub-sala</span>
+          </button>
+          {isOwner && pendingSubrooms.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSubroomsOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/20 bg-amber-400/[0.06] px-2.5 py-1 text-[10px] text-amber-200/75 transition hover:bg-amber-400/[0.12]"
+            >
+              <Clock size={11} /> {pendingSubrooms.length} pendente{pendingSubrooms.length === 1 ? "" : "s"}
+            </button>
+          )}
+          {!isOwner && myPendingSubrooms.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSubroomsOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/20 bg-amber-400/[0.06] px-2.5 py-1 text-[10px] text-amber-200/75 transition hover:bg-amber-400/[0.12]"
+            >
+              <Clock size={11} /> {myPendingSubrooms.length} aguardando
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSubroomsOpen(true)}
+            aria-label="Gerenciar sub-salas"
+            title="Gerenciar sub-salas"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-white/[0.07] bg-white/[0.02] text-mist/40 transition hover:text-silver sm:hidden"
+          >
+            <Layers size={12} />
+          </button>
+        </div>
+      </div>
+
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col pb-[57px] md:pb-0">
+          {activeSubroom && (
+            <div className="shrink-0 border-b border-violet-300/10 bg-violet-500/[0.04] px-3 py-2 sm:px-6">
+              <div className="mx-auto flex max-w-3xl items-center gap-2.5">
+                {activeSubroom.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={activeSubroom.image_url} alt="" className="h-8 w-8 shrink-0 rounded-lg border border-white/10 object-cover" />
+                ) : (
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-violet-300/15 bg-violet-500/10 text-violet-200/70">
+                    <DoorOpen size={14} />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 truncate text-[11px] font-semibold text-silver">
+                    {activeSubroom.name}
+                    <span className="rounded bg-violet-500/15 px-1 py-0.5 text-[7px] font-medium uppercase tracking-wider text-violet-200/60">sub-sala</span>
+                  </p>
+                  {activeSubroom.description && (
+                    <p className="line-clamp-1 text-[9px] leading-4 text-mist/40">{activeSubroom.description}</p>
+                  )}
+                </div>
+                {activeSubroom.description && (
+                  <button
+                    type="button"
+                    onClick={() => setSubroomGuide(activeSubroom)}
+                    title="Ler o guia da sub-sala"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[9px] text-mist/55 transition hover:text-silver"
+                  >
+                    <BookOpenText size={10} /> Guia
+                  </button>
+                )}
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => setSubroomDeleteTarget(activeSubroom)}
+                    title="Excluir sub-sala"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-rose-500/10 hover:text-rose-300"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => switchSubroom(null)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[9px] text-mist/55 transition hover:text-silver"
+                >
+                  <ArrowLeft size={10} /> Principal
+                </button>
+              </div>
+            </div>
+          )}
           <div
             ref={scrollRef}
             onScroll={(event) => {
@@ -1522,6 +1873,15 @@ export function RoomView({
               setNearBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 160);
             }}
             className="chat-scroll chat-bg flex-1 overflow-y-auto px-3 py-4 sm:px-6"
+            style={
+              activeSubroom?.cover_url
+                ? {
+                    backgroundImage: `linear-gradient(rgba(7,10,20,.9), rgba(7,10,20,.94)), url(${activeSubroom.cover_url})`,
+                    backgroundSize: "cover",
+                    backgroundPosition: "center",
+                  }
+                : undefined
+            }
           >
             <div className="mx-auto max-w-3xl space-y-1">
               {hasMore && (
@@ -1537,14 +1897,25 @@ export function RoomView({
                 </div>
               )}
 
-              {messages.length === 0 && (
+              {loadingSubroom && (
+                <div className="flex flex-col items-center justify-center py-16 text-center">
+                  <Loader2 size={22} className="animate-spin text-violet-300/60" />
+                  <p className="mt-3 text-[11px] text-mist/40">Abrindo {activeSubroom ? `“${activeSubroom.name}”` : "a sala principal"}...</p>
+                </div>
+              )}
+
+              {!loadingSubroom && messages.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
                   <span className="grid h-14 w-14 place-items-center rounded-2xl border border-violet-300/15 bg-violet-500/[0.07] text-violet-300/70">
-                    <Sparkles size={22} />
+                    {activeSubroom ? <DoorOpen size={22} /> : <Sparkles size={22} />}
                   </span>
-                  <h2 className="mt-4 font-display text-lg text-silver">O primeiro capítulo</h2>
+                  <h2 className="mt-4 font-display text-lg text-silver">
+                    {activeSubroom ? "Uma nova câmara" : "O primeiro capítulo"}
+                  </h2>
                   <p className="mt-1 max-w-sm text-sm text-mist/45">
-                    Nenhuma palavra foi dita em “{room.name}” ainda. Apresente seu personagem e comece a crônica.
+                    {activeSubroom
+                      ? `Nenhuma palavra foi dita em “${activeSubroom.name}” ainda. Comece a conversa deste espaço.`
+                      : `Nenhuma palavra foi dita em “${room.name}” ainda. Apresente seu personagem e comece a crônica.`}
                   </p>
                   <button
                     onClick={() => composerRef.current?.focus()}
@@ -1555,7 +1926,7 @@ export function RoomView({
                 </div>
               )}
 
-              {renderedMessages.map(({ message, isNewDay, grouped }) => {
+              {!loadingSubroom && renderedMessages.map(({ message, isNewDay, grouped }) => {
                 const own = message.author_id === currentUserId;
                 const deleted = Boolean(message.deleted_at);
 
@@ -1813,11 +2184,13 @@ export function RoomView({
                   placeholder={
                     muted
                       ? "Você não pode falar enquanto estiver silenciado."
-                      : kind === "ic"
-                        ? "Descreva uma ação ou fale no personagem..."
-                        : kind === "ooc"
-                          ? "Converse fora do personagem..."
-                          : "Escreva para a sala..."
+                      : activeSubroom
+                        ? `Escrever em “${activeSubroom.name}”...`
+                        : kind === "ic"
+                          ? "Descreva uma ação ou fale no personagem..."
+                          : kind === "ooc"
+                            ? "Converse fora do personagem..."
+                            : "Escreva para a sala..."
                   }
                   className="field max-h-32 min-h-[42px] flex-1 resize-none !py-2.5 !text-[13px] disabled:opacity-50"
                   aria-label="Escreva uma mensagem"
@@ -1841,9 +2214,427 @@ export function RoomView({
         </aside>
       </div>
 
-      <Modal open={panelOpen} onClose={() => setPanelOpen(false)} title={room.name} size="sm" description="Membros, fichas e moderação da sala.">
+      <Modal open={panelOpen} onClose={() => setPanelOpen(false)} title={room.name} size="sm" description="Membros, fichas, sub-salas e moderação da sala.">
         <div className="max-h-[68vh] -mx-1">{renderPanelContent(true)}</div>
       </Modal>
+
+      <Modal
+        open={subroomsOpen}
+        onClose={() => setSubroomsOpen(false)}
+        title="Sub-salas"
+        description={`Espaços internos de “${room.name}” com guia e chat próprios.`}
+        size="lg"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] text-mist/35">
+              {activeSubrooms.length} ativa{activeSubrooms.length === 1 ? "" : "s"}
+              {isOwner && pendingSubrooms.length > 0 ? ` · ${pendingSubrooms.length} pendente${pendingSubrooms.length === 1 ? "" : "s"}` : ""}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => setSubroomsOpen(false)}>Fechar</Button>
+              <Button onClick={openSubroomModal}>
+                <Plus size={14} /> Nova sub-sala
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          {activeSubrooms.length === 0 && pendingSubrooms.length === 0 && ownSubroomRequests.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/[0.08] px-4 py-10 text-center">
+              <DoorOpen size={24} className="mx-auto text-violet-300/35" />
+              <p className="mt-2 text-[12px] font-medium text-silver/80">Nenhuma sub-sala ainda</p>
+              <p className="mx-auto mt-1 max-w-sm text-[10px] leading-relaxed text-mist/40">
+                Crie espaços como “Jardim de trás”, “Cozinha” ou “Quartos”. Cada um tem seu próprio chat e guia.
+              </p>
+              <Button onClick={openSubroomModal} className="mt-3 !text-xs">
+                <Plus size={13} /> Criar a primeira
+              </Button>
+            </div>
+          ) : (
+            <>
+              <section>
+                <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+                  <DoorOpen size={11} /> Ativas
+                </h4>
+                {activeSubrooms.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">
+                    Nenhuma sub-sala ativa.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {activeSubrooms.map((subroom) => (
+                      <div key={subroom.id} className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.018] p-2.5">
+                        {subroom.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={subroom.image_url} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-white/10 object-cover" />
+                        ) : (
+                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-violet-300/12 bg-violet-500/[0.06] text-violet-200/60">
+                            <DoorOpen size={16} />
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[12px] font-semibold text-silver/90">{subroom.name}</p>
+                          <p className="truncate text-[9px] text-mist/35">
+                            por #{subroom.created_by_username}
+                            {subroom.description ? ` · ${subroom.description}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSubroomGuide(subroom)}
+                          title="Ver guia da sub-sala"
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-white/[0.06] hover:text-silver"
+                        >
+                          <BookOpenText size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => switchSubroom(subroom.id)}
+                          className={cn(
+                            "shrink-0 rounded-full border px-2.5 py-1 text-[9px] transition",
+                            activeSubroomId === subroom.id
+                              ? "border-violet-300/20 bg-violet-500/10 text-violet-200/70"
+                              : "border-white/10 bg-white/[0.03] text-mist/60 hover:text-silver"
+                          )}
+                        >
+                          {activeSubroomId === subroom.id ? "Aberta" : "Entrar"}
+                        </button>
+                        {isOwner && (
+                          <button
+                            type="button"
+                            onClick={() => setSubroomDeleteTarget(subroom)}
+                            title="Excluir sub-sala"
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-rose-500/10 hover:text-rose-300"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {isOwner && pendingSubrooms.length > 0 && (
+                <section>
+                  <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-200/50">
+                    <Clock size={11} /> Pedidos aguardando aprovação ({pendingSubrooms.length})
+                  </h4>
+                  <div className="space-y-2">
+                    {pendingSubrooms.map((subroom) => (
+                      <div key={subroom.id} className="rounded-xl border border-amber-300/15 bg-amber-400/[0.03] p-3">
+                        <div className="flex items-start gap-2.5">
+                          {subroom.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={subroom.image_url} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-white/10 object-cover" />
+                          ) : (
+                            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-amber-300/15 bg-amber-400/[0.05] text-amber-200/60">
+                              <DoorOpen size={16} />
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[12px] font-semibold text-silver/90">{subroom.name}</p>
+                            <p className="text-[9px] text-mist/35">
+                              pedido de <Link href={`/profile/${subroom.created_by_username}`} className="text-violet-200/60 hover:text-violet-100">#{subroom.created_by_username}</Link> · {timeAgo(subroom.created_at)}
+                            </p>
+                            {subroom.description && (
+                              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-mist/50">{subroom.description}</p>
+                            )}
+                          </div>
+                        </div>
+                        {subroom.cover_url && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={subroom.cover_url} alt="" className="mt-2 h-20 w-full rounded-lg border border-white/10 object-cover" />
+                        )}
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => runSubroomAction("approve", subroom)}
+                            disabled={subroomActionBusy === `approve:${subroom.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[9px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                          >
+                            {subroomActionBusy === `approve:${subroom.id}` ? <Loader2 size={9} className="animate-spin" /> : <Check size={9} />} Aprovar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setSubroomRejectTarget(subroom); setSubroomRejectReason(""); }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] px-2.5 py-1 text-[9px] text-mist transition hover:text-amber-200"
+                          >
+                            <X size={9} /> Recusar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSubroomDeleteTarget(subroom)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[9px] text-rose-300/60 transition hover:bg-rose-500/10 hover:text-rose-300"
+                          >
+                            <Trash2 size={9} /> Excluir
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {ownSubroomRequests.length > 0 && (
+                <section>
+                  <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+                    <Clock size={11} /> Meus pedidos
+                  </h4>
+                  <div className="space-y-2">
+                    {ownSubroomRequests.map((subroom) => (
+                      <div key={subroom.id} className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[11px] font-semibold text-silver/85">{subroom.name}</p>
+                            <p className="text-[8px] text-mist/30">
+                              {subroom.status === "pending" ? "Aguardando aprovação do proprietário" : "Pedido recusado"}
+                              {subroom.rejection_reason ? ` · ${subroom.rejection_reason}` : ""}
+                            </p>
+                          </div>
+                          <span className={cn("chip shrink-0 !px-2 !py-0.5 !text-[8px]", subroom.status === "pending" ? "text-amber-200/70" : "text-rose-300/60")}>
+                            {subroom.status === "pending" ? "Pendente" : "Recusada"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => runSubroomAction("cancel", subroom)}
+                            disabled={subroomActionBusy === `cancel:${subroom.id}`}
+                            title={subroom.status === "pending" ? "Cancelar pedido" : "Remover pedido"}
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
+                          >
+                            {subroomActionBusy === `cancel:${subroom.id}` ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={subroomModalOpen}
+        onClose={() => setSubroomModalOpen(false)}
+        title={canCreateSubroomDirect ? "Nova sub-sala" : "Pedir uma sub-sala"}
+        description={
+          canCreateSubroomDirect
+            ? `Crie um espaço interno em “${room.name}”. Ele terá chat e guia próprios.`
+            : `Seu pedido será enviado ao proprietário de “${room.name}” para aprovação.`
+        }
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSubroomModalOpen(false)} disabled={subroomBusy}>Cancelar</Button>
+            <Button onClick={saveSubroom} disabled={subroomBusy || subroomName.trim().length < 3 || Boolean(uploadingSubroom)}>
+              {subroomBusy ? <Loader2 size={14} className="animate-spin" /> : canCreateSubroomDirect ? <DoorOpen size={14} /> : <Send size={14} />}
+              {subroomBusy ? "Salvando..." : canCreateSubroomDirect ? "Criar sub-sala" : "Enviar pedido"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {!canCreateSubroomDirect && (
+            <p className="rounded-xl border border-amber-300/15 bg-amber-400/[0.05] p-3 text-[10px] leading-relaxed text-amber-200/70">
+              Membros comuns podem propor sub-salas. O proprietário recebe o pedido e decide se aprova, recusa ou exclui.
+            </p>
+          )}
+
+          <div>
+            <label className="field-label" htmlFor="subroom-name">Nome da sub-sala</label>
+            <input
+              id="subroom-name"
+              value={subroomName}
+              onChange={(event) => setSubroomName(event.target.value)}
+              maxLength={60}
+              minLength={3}
+              className="field"
+              placeholder="Ex.: Jardim de trás, Cozinha, Quartos..."
+            />
+            <p className="mt-1.5 text-right text-[10px] text-mist/30">{subroomName.length}/60</p>
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="subroom-description">Guia da sub-sala</label>
+            <textarea
+              id="subroom-description"
+              value={subroomDescription}
+              onChange={(event) => setSubroomDescription(event.target.value)}
+              maxLength={1200}
+              className="field min-h-24 resize-y"
+              placeholder="Descreva o espaço, o que acontece aqui e como os personagens podem interagir."
+            />
+            <p className="mt-1.5 text-right text-[10px] text-mist/30">{subroomDescription.length}/1200</p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
+            <div>
+              <span className="field-label">Foto da sub-sala</span>
+              <div className="relative h-[86px] w-[86px] overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-[#1a1436] to-[#0b0f1d]">
+                {subroomImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={subroomImage} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="grid h-full w-full place-items-center text-mist/25"><ImagePlus size={20} /></span>
+                )}
+                {uploadingSubroom === "image" && (
+                  <span className="absolute inset-0 grid place-items-center bg-[#070a14]/60"><Loader2 size={16} className="animate-spin text-violet-200" /></span>
+                )}
+              </div>
+              <input
+                ref={subroomImageInput}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={(event) => uploadSubroomFile("image", event.target.files?.[0])}
+              />
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => subroomImageInput.current?.click()}
+                  disabled={Boolean(uploadingSubroom)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+                >
+                  <ImagePlus size={9} /> Enviar
+                </button>
+                {subroomImage && (
+                  <button type="button" onClick={() => setSubroomImage(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[9px] text-mist/50 hover:text-rose-300">
+                    Limpar
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <span className="field-label">Capa do chat</span>
+              <div className="relative aspect-[3/1] overflow-hidden rounded-xl border border-white/10 bg-[#0a0e1b]">
+                {subroomCover ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={subroomCover} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="grid h-full w-full place-items-center text-[10px] text-mist/30">Sem capa</span>
+                )}
+                {uploadingSubroom === "cover" && (
+                  <span className="absolute inset-0 grid place-items-center bg-[#070a14]/60"><Loader2 size={18} className="animate-spin text-violet-200" /></span>
+                )}
+              </div>
+              <input
+                ref={subroomCoverInput}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={(event) => uploadSubroomFile("cover", event.target.files?.[0])}
+              />
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => subroomCoverInput.current?.click()}
+                  disabled={Boolean(uploadingSubroom)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+                >
+                  <ImagePlus size={9} /> Enviar capa
+                </button>
+                {subroomCover && (
+                  <button type="button" onClick={() => setSubroomCover(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[9px] text-mist/50 hover:text-rose-300">
+                    Limpar
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 text-[9px] leading-relaxed text-mist/30">A capa aparece ao fundo do chat desta sub-sala.</p>
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(subroomGuide)}
+        onClose={() => setSubroomGuide(null)}
+        title={subroomGuide?.name ?? "Guia da sub-sala"}
+        description={subroomGuide ? `Guia criado por #${subroomGuide.created_by_username}.` : ""}
+        size="md"
+        footer={
+          <div className="flex justify-end">
+            <Button variant="ghost" onClick={() => setSubroomGuide(null)}>Fechar</Button>
+          </div>
+        }
+      >
+        {subroomGuide && (
+          <div className="space-y-3">
+            {subroomGuide.cover_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={subroomGuide.cover_url} alt="" className="h-36 w-full rounded-xl border border-white/10 object-cover" />
+            )}
+            <div className="flex items-center gap-3">
+              {subroomGuide.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={subroomGuide.image_url} alt="" className="h-12 w-12 shrink-0 rounded-xl border border-white/10 object-cover" />
+              ) : (
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-violet-300/15 bg-violet-500/[0.07] text-violet-200/70">
+                  <DoorOpen size={18} />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-silver">{subroomGuide.name}</p>
+                <p className="text-[10px] text-mist/35">
+                  por #{subroomGuide.created_by_username} · {formatDateTime(subroomGuide.created_at)}
+                </p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+              <p className="field-label">Guia</p>
+              <p className="whitespace-pre-wrap break-words text-[12px] leading-5 text-mist/70">
+                {subroomGuide.description || "Esta sub-sala ainda não tem um guia."}
+              </p>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(subroomRejectTarget)}
+        onClose={() => setSubroomRejectTarget(null)}
+        title="Recusar pedido"
+        description={subroomRejectTarget ? `Recusar “${subroomRejectTarget.name}” de #${subroomRejectTarget.created_by_username}.` : ""}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSubroomRejectTarget(null)} disabled={Boolean(subroomActionBusy)}>Cancelar</Button>
+            <Button variant="danger" onClick={submitRejectSubroom} disabled={Boolean(subroomActionBusy)}>
+              {subroomActionBusy ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />} Recusar pedido
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-[11px] leading-relaxed text-mist/50">O autor receberá uma notificação com o motivo. O motivo é opcional.</p>
+          <div>
+            <label className="field-label" htmlFor="subroom-reject-reason">Motivo (opcional)</label>
+            <textarea
+              id="subroom-reject-reason"
+              value={subroomRejectReason}
+              onChange={(event) => setSubroomRejectReason(event.target.value)}
+              maxLength={300}
+              className="field min-h-20 resize-y"
+              placeholder="Ex.: O espaço ainda não faz parte da história da sala."
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(subroomDeleteTarget)}
+        onClose={() => setSubroomDeleteTarget(null)}
+        onConfirm={deleteSubroom}
+        title="Excluir sub-sala"
+        description={subroomDeleteTarget
+          ? `“${subroomDeleteTarget.name}” será removida para todos, junto com o guia e as mensagens do chat. Esta ação não pode ser desfeita.`
+          : ""}
+        confirmLabel="Excluir"
+        danger
+        loading={Boolean(subroomDeleteTarget) && subroomActionBusy === `delete:${subroomDeleteTarget?.id}`}
+      />
 
       <Modal
         open={settingsOpen}

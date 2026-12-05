@@ -6,7 +6,7 @@ import { saveImage } from "@/lib/storage";
 import { isStaff } from "@/lib/api";
 
 const schema = z.object({
-  category: z.enum(["avatars", "covers", "room-covers", "room-backgrounds", "messages", "sheets", "frames", "groups"]),
+  category: z.enum(["avatars", "covers", "room-covers", "room-backgrounds", "subrooms", "messages", "sheets", "frames", "groups"]),
   roomId: z.string().uuid().optional(),
 });
 

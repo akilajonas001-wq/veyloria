@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { cleanText, jsonError, parseBody, requireApiUser } from "@/lib/api";
+import { ApiError, cleanText, jsonError, parseBody, requireApiUser } from "@/lib/api";
 import { one, query } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
 import { isMuted, requireRoomMember } from "@/lib/permissions";
@@ -12,6 +12,7 @@ type MessageRow = {
   id: string;
   seq: string;
   room_id: string;
+  subroom_id: string | null;
   author_id: string;
   content: string;
   kind: "text" | "ic" | "ooc" | "system";
@@ -32,7 +33,18 @@ const postSchema = z.object({
   content: z.string().max(10000, "A mensagem é longa demais.").optional().default(""),
   kind: z.enum(["text", "ic", "ooc"]).optional().default("text"),
   imageUrl: z.string().max(500).nullable().optional(),
+  subroomId: z.string().uuid().nullable().optional(),
 });
+
+async function requireActiveSubroom(roomId: string, subroomId: string | null | undefined) {
+  if (!subroomId) return null;
+  const subroom = await one<{ id: string }>(
+    "SELECT id FROM room_subrooms WHERE id = $1 AND room_id = $2 AND status = 'active' AND deleted_at IS NULL",
+    [subroomId, roomId]
+  );
+  if (!subroom) throw new ApiError(404, "Sub-sala não encontrada.");
+  return subroom.id;
+}
 
 export async function GET(request: Request, { params }: Params) {
   try {
@@ -42,9 +54,26 @@ export async function GET(request: Request, { params }: Params) {
     const { searchParams } = new URL(request.url);
     const before = Number(searchParams.get("before") || "0");
     const limit = Math.min(60, Math.max(10, Number(searchParams.get("limit") || "40")));
+    const subroomId = searchParams.get("subroomId");
+    await requireActiveSubroom(id, subroomId);
+
+    const values: unknown[] = [id];
+    const conditions = ["m.room_id = $1"];
+    if (subroomId) {
+      values.push(subroomId);
+      conditions.push(`m.subroom_id = $${values.length}`);
+    } else {
+      conditions.push("m.subroom_id IS NULL");
+    }
+    if (before) {
+      values.push(before);
+      conditions.push(`m.seq < $${values.length}`);
+    }
+    values.push(limit + 1);
+    const limitIndex = values.length;
 
     const rows = await query<MessageRow>(
-      `SELECT m.id, m.seq::text, m.room_id, m.author_id, m.content, m.kind, m.image_url,
+      `SELECT m.id, m.seq::text, m.room_id, m.subroom_id, m.author_id, m.content, m.kind, m.image_url,
               m.is_highlighted, m.edited_at, m.deleted_at, m.created_at,
               u.username, p.rpg_name, p.avatar_url,
               f.css_class AS frame_css_class, f.image_url AS frame_image_url,
@@ -54,10 +83,10 @@ export async function GET(request: Request, { params }: Params) {
          JOIN profiles p ON p.user_id = u.id
          LEFT JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = m.author_id
          LEFT JOIN frames f ON f.id = p.equipped_frame_id
-        WHERE m.room_id = $1 ${before ? "AND m.seq < $3" : ""}
+        WHERE ${conditions.join(" AND ")}
         ORDER BY m.seq DESC
-        LIMIT $2`,
-      before ? [id, limit + 1, before] : [id, limit + 1]
+        LIMIT $${limitIndex}`,
+      values
     );
 
     const hasMore = rows.length > limit;
@@ -87,6 +116,7 @@ export async function POST(request: Request, { params }: Params) {
     if (data.imageUrl && !data.imageUrl.startsWith("/uploads/")) {
       return NextResponse.json({ error: "Endereço de imagem inválido." }, { status: 422 });
     }
+    const subroomId = await requireActiveSubroom(id, data.subroomId);
     const mute = await isMuted(id, user.id);
     if (mute) {
       return NextResponse.json(
@@ -96,13 +126,18 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     const message = await one<{ id: string; seq: string; created_at: string }>(
-      `INSERT INTO room_messages (room_id, author_id, content, kind, image_url)
-       VALUES ($1,$2,$3,$4,$5)
+      `INSERT INTO room_messages (room_id, subroom_id, author_id, content, kind, image_url)
+       VALUES ($1,$2,$3,$4,$5,$6)
        RETURNING id, seq::text, created_at`,
-      [id, user.id, content, data.kind, data.imageUrl || null]
+      [id, subroomId, user.id, content, data.kind, data.imageUrl || null]
     );
     await query("UPDATE rooms SET last_activity_at = now() WHERE id = $1", [id]);
-    await emitRoomEvent(id, "room:message", { roomId: id, messageId: message?.id, authorId: user.id });
+    await emitRoomEvent(id, "room:message", {
+      roomId: id,
+      subroomId,
+      messageId: message?.id,
+      authorId: user.id,
+    });
     return NextResponse.json({ ok: true, message }, { status: 201 });
   } catch (error) {
     return jsonError(error);

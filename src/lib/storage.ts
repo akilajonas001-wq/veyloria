@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api";
 
 const MAX_SIZE = 6 * 1024 * 1024;
 const CATEGORY_DIRS = new Set([
-  "avatars", "covers", "room-covers", "room-backgrounds", "messages", "sheets", "frames", "groups",
+  "avatars", "covers", "room-covers", "room-backgrounds", "subrooms", "messages", "sheets", "frames", "groups",
 ]);
 
 type Kind = "jpeg" | "png" | "gif" | "webp";
