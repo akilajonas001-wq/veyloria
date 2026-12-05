@@ -1,0 +1,2076 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Ban,
+  BookOpenText,
+  Check,
+  ChevronDown,
+  Clock,
+  Copy,
+  Crown,
+  Flag,
+  Globe2,
+  ImagePlus,
+  Link2,
+  Loader2,
+  LockKeyhole,
+  LogOut,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Save,
+  Send,
+  Settings2,
+  Shield,
+  ShieldOff,
+  Sparkles,
+  Star,
+  Trash2,
+  UserMinus,
+  UserPlus,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Avatar } from "@/components/avatar";
+import { StyledTitle } from "@/components/styled-title";
+import { Modal } from "@/components/ui/modal";
+import { Button, IconButton } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ReportDialog } from "@/components/report-dialog";
+import { UserPicker, type PickUser } from "@/components/messages/user-picker";
+import { apiFetch, deleteJson, patchJson, postJson, uploadImage } from "@/lib/client";
+import { cn, formatDateTime, formatTime, getPresenceLabel, timeAgo } from "@/lib/utils";
+import type { RoomRole, StyledTitle as TitleType } from "@/types";
+
+export type RoomDetail = {
+  id: string;
+  public_id: string;
+  invite_code: string;
+  name: string;
+  description: string;
+  cover_url: string | null;
+  background_url: string | null;
+  background_overlay: number;
+  background_position: string;
+  is_private: boolean;
+  join_policy: string;
+  owner_id: string;
+  max_members: number;
+  member_count: number;
+  created_at: string;
+  owner_username: string;
+  owner_avatar: string | null;
+};
+
+export type RoomMemberInfo = {
+  id: string;
+  username: string;
+  rpg_name: string | null;
+  role: RoomRole;
+  avatar_url: string | null;
+  avatar_framing: { x: number; y: number; zoom: number };
+  frame_css_class: string | null;
+  frame_image_url: string | null;
+  presence: string;
+  joined_at: string;
+  muted_until: string | null;
+};
+
+export type RoomMessageInfo = {
+  id: string;
+  seq: string;
+  room_id: string;
+  author_id: string;
+  content: string;
+  kind: "text" | "ic" | "ooc" | "system";
+  image_url: string | null;
+  is_highlighted: boolean;
+  edited_at: string | null;
+  deleted_at: string | null;
+  created_at: string;
+  username: string;
+  rpg_name: string | null;
+  avatar_url: string | null;
+  frame_css_class: string | null;
+  frame_image_url: string | null;
+  role: RoomRole;
+  titles?: TitleType[];
+};
+
+export type RoomModerationData = {
+  warnings: {
+    id: string;
+    reason: string;
+    created_at: string;
+    revoked_at: string | null;
+    revoked_reason: string | null;
+    admin_username: string;
+    target_username: string;
+    admin_id: string;
+    target_id: string;
+  }[];
+  mutes: {
+    id: string;
+    user_id: string;
+    expires_at: string;
+    created_at: string;
+    reason: string | null;
+    target_username: string;
+    muted_by_username: string;
+  }[];
+  bans: {
+    id: string;
+    reason: string;
+    created_at: string;
+    expires_at: string | null;
+    lifted_at: string | null;
+    target_username: string;
+    banned_by_username: string;
+    user_id: string;
+  }[];
+  logs: {
+    id: string;
+    action: string;
+    created_at: string;
+    details: Record<string, unknown>;
+    actor_username: string | null;
+    target_username: string | null;
+  }[];
+  joinRequests: {
+    id: string;
+    created_at: string;
+    status: string;
+    username: string;
+    user_id: string;
+    avatar_url: string | null;
+  }[];
+};
+
+export type RoomSheetInfo = {
+  id: string;
+  user_id: string;
+  name: string;
+  is_default: boolean;
+  data: Record<string, string>;
+  image_url: string | null;
+  updated_at: string;
+  username: string;
+  avatar_url: string | null;
+  rpg_name: string | null;
+};
+
+type PanelTab = "members" | "sheets" | "moderation";
+
+type ConfirmState =
+  | { kind: "leave" }
+  | { kind: "deleteRoom" }
+  | { kind: "kick"; member: RoomMemberInfo }
+  | { kind: "transfer"; member: RoomMemberInfo }
+  | null;
+
+const SHEET_FIELDS: { key: string; label: string; multiline?: boolean; placeholder: string }[] = [
+  { key: "character_name", label: "Nome do personagem", placeholder: "Quem habita esta ficha?" },
+  { key: "race", label: "Raça / Origem", placeholder: "Humano, elfo, algo antigo..." },
+  { key: "class", label: "Classe / Ofício", placeholder: "Maga, ladino, guardião..." },
+  { key: "age", label: "Idade", placeholder: "Ex.: 127 anos" },
+  { key: "appearance", label: "Aparência", placeholder: "Olhos, marcas, vestes...", multiline: true },
+  { key: "personality", label: "Personalidade", placeholder: "Como age e o que teme...", multiline: true },
+  { key: "history", label: "História", placeholder: "De onde vem, o que viveu...", multiline: true },
+  { key: "abilities", label: "Habilidades", placeholder: "Dons, magias, talentos...", multiline: true },
+  { key: "equipment", label: "Equipamentos", placeholder: "Armas, relíquias, itens...", multiline: true },
+  { key: "notes", label: "Anotações", placeholder: "Segredos, ganchos, objetivos...", multiline: true },
+];
+const EMPTY_SHEET = Object.fromEntries(SHEET_FIELDS.map((field) => [field.key, ""])) as Record<string, string>;
+
+function mergeMessages(current: RoomMessageInfo[], incoming: RoomMessageInfo[]) {
+  const map = new Map<string, RoomMessageInfo>();
+  for (const message of current) map.set(message.id, message);
+  for (const message of incoming) map.set(message.id, message);
+  return Array.from(map.values()).sort((a, b) => Number(a.seq) - Number(b.seq));
+}
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Hoje";
+  if (date.toDateString() === yesterday.toDateString()) return "Ontem";
+  return date.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "long",
+    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
+function sameDay(a: string, b: string) {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}
+
+function roleLabel(role: string) {
+  if (role === "owner") return "Proprietário";
+  if (role === "admin") return "Administração";
+  return "Membro";
+}
+
+function kindLabel(kind: string) {
+  if (kind === "ic") return "IC";
+  if (kind === "ooc") return "OOC";
+  return "Fala";
+}
+
+export function RoomView({
+  room,
+  role,
+  isStaff,
+  currentUserId,
+  initialMembers,
+  initialMessages,
+  initialHasMore,
+  initialFavorite,
+  mutedUntil: initialMutedUntil,
+  initialModeration,
+  initialSheets,
+}: {
+  room: RoomDetail;
+  role: RoomRole;
+  isStaff: boolean;
+  currentUserId: string;
+  initialMembers: RoomMemberInfo[];
+  initialMessages: RoomMessageInfo[];
+  initialHasMore: boolean;
+  initialFavorite: boolean;
+  mutedUntil: string | null;
+  initialModeration: RoomModerationData | null;
+  initialSheets: RoomSheetInfo[];
+}) {
+  const router = useRouter();
+  const [messages, setMessages] = useState(initialMessages);
+  const [members, setMembers] = useState(initialMembers);
+  const [moderation, setModeration] = useState<RoomModerationData | null>(initialModeration);
+  const [sheets, setSheets] = useState(initialSheets);
+  const [favorite, setFavorite] = useState(initialFavorite);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const [mutedUntil, setMutedUntil] = useState(initialMutedUntil);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [nearBottom, setNearBottom] = useState(true);
+
+  const [text, setText] = useState("");
+  const [kind, setKind] = useState<"text" | "ic" | "ooc">("text");
+  const [image, setImage] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<RoomMessageInfo | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [reportMessage, setReportMessage] = useState<RoomMessageInfo | null>(null);
+  const [reportMember, setReportMember] = useState<RoomMemberInfo | null>(null);
+  const [reportRoomOpen, setReportRoomOpen] = useState(false);
+
+  const [panelTab, setPanelTab] = useState<PanelTab>("members");
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const [warnTarget, setWarnTarget] = useState<RoomMemberInfo | null>(null);
+  const [warnReason, setWarnReason] = useState("");
+  const [warnBusy, setWarnBusy] = useState(false);
+  const [muteTarget, setMuteTarget] = useState<RoomMemberInfo | null>(null);
+  const [muteMinutes, setMuteMinutes] = useState(60);
+  const [muteReason, setMuteReason] = useState("");
+  const [muteBusy, setMuteBusy] = useState(false);
+  const [banTarget, setBanTarget] = useState<RoomMemberInfo | null>(null);
+  const [banReason, setBanReason] = useState("");
+  const [banHours, setBanHours] = useState(0);
+  const [banBusy, setBanBusy] = useState(false);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sName, setSName] = useState(room.name);
+  const [sDescription, setSDescription] = useState(room.description);
+  const [sCover, setSCover] = useState(room.cover_url);
+  const [sBackground, setSBackground] = useState(room.background_url);
+  const [sOverlay, setSOverlay] = useState(room.background_overlay);
+  const [sPosition, setSPosition] = useState(room.background_position);
+  const [sPrivate, setSPrivate] = useState(room.is_private);
+  const [sPolicy, setSPolicy] = useState(room.join_policy === "invite_only" ? "invite_only" : room.join_policy);
+  const [sMax, setSMax] = useState(room.max_members);
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [uploadingSetting, setUploadingSetting] = useState<string | null>(null);
+
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteSelected, setInviteSelected] = useState<PickUser[]>([]);
+  const [inviting, setInviting] = useState(false);
+
+  const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [editingSheet, setEditingSheet] = useState<RoomSheetInfo | null>(null);
+  const [sheetName, setSheetName] = useState("");
+  const [sheetData, setSheetData] = useState<Record<string, string>>(EMPTY_SHEET);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [expandedSheet, setExpandedSheet] = useState<string | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+  const backgroundInput = useRef<HTMLInputElement>(null);
+
+  const isOwner = role === "owner";
+  const canManage = role === "owner" || role === "admin";
+  const canModerate = canManage || isStaff;
+  const muted = Boolean(mutedUntil && new Date(mutedUntil).getTime() > Date.now());
+  const onlineMembers = members.filter((member) => member.presence === "online").length;
+  const selfMember = members.find((member) => member.id === currentUserId);
+
+  const activeWarnings = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const warning of moderation?.warnings ?? []) {
+      if (warning.revoked_at) continue;
+      map.set(warning.target_id, (map.get(warning.target_id) ?? 0) + 1);
+    }
+    return map;
+  }, [moderation]);
+
+  const loadLatest = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ messages: RoomMessageInfo[] }>(`/api/rooms/${room.id}/messages?limit=40`);
+      setMessages((current) => mergeMessages(current, data.messages));
+    } catch {
+      // A próxima atualização ou reconexão resolve.
+    }
+  }, [room.id]);
+
+  const loadDetails = useCallback(async () => {
+    try {
+      const data = await apiFetch<{ members: RoomMemberInfo[] }>(`/api/rooms/${room.id}`);
+      const normalized = data.members.map((member) => ({
+        ...member,
+        muted_until: member.muted_until ? new Date(member.muted_until).toISOString() : null,
+      }));
+      setMembers(normalized);
+      const self = normalized.find((member) => member.id === currentUserId);
+      if (self) setMutedUntil(self.muted_until);
+      if (canModerate) {
+        const mod = await apiFetch<RoomModerationData>(`/api/rooms/${room.id}/moderation`);
+        setModeration(mod);
+      }
+    } catch {
+      // Silencioso: a interface continua com os últimos dados conhecidos.
+    }
+  }, [canModerate, currentUserId, room.id]);
+
+  const markRead = useCallback(() => {
+    postJson(`/api/rooms/${room.id}/read`, {}).catch(() => {});
+  }, [room.id]);
+
+  const scrollToBottom = useCallback((smooth = false) => {
+    bottomRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" });
+  }, []);
+
+  useEffect(() => {
+    markRead();
+    const frame = requestAnimationFrame(() => scrollToBottom());
+    return () => cancelAnimationFrame(frame);
+  }, [markRead, scrollToBottom]);
+
+  useEffect(() => {
+    function onEvent(event: Event) {
+      const detail = (event as CustomEvent).detail as
+        | { type?: string; room_id?: string | null }
+        | undefined;
+      if (!detail?.type || detail.room_id !== room.id) return;
+
+      if (detail.type === "room:deleted") {
+        toast.error("Esta sala foi encerrada.");
+        router.push("/explore");
+        return;
+      }
+      if (
+        detail.type === "room:message" ||
+        detail.type === "room:message_updated" ||
+        detail.type === "room:message_deleted"
+      ) {
+        loadLatest();
+      }
+      if (
+        detail.type === "moderation" ||
+        detail.type === "room:member_joined" ||
+        detail.type === "room:member_left"
+      ) {
+        loadDetails();
+      }
+      if (detail.type === "room:updated") {
+        router.refresh();
+      }
+    }
+    window.addEventListener("veyloria:event", onEvent);
+    return () => window.removeEventListener("veyloria:event", onEvent);
+  }, [loadDetails, loadLatest, room.id, router]);
+
+  useEffect(() => {
+    if (nearBottom && document.visibilityState === "visible") {
+      markRead();
+      scrollToBottom();
+    }
+  }, [messages.length, markRead, nearBottom, scrollToBottom]);
+
+  async function loadOlder() {
+    if (!messages.length || loadingOlder) return;
+    setLoadingOlder(true);
+    const previousHeight = scrollRef.current?.scrollHeight ?? 0;
+    try {
+      const data = await apiFetch<{ messages: RoomMessageInfo[]; hasMore: boolean }>(
+        `/api/rooms/${room.id}/messages?before=${messages[0].seq}&limit=40`
+      );
+      setMessages((current) => mergeMessages(data.messages, current));
+      setHasMore(data.hasMore);
+      requestAnimationFrame(() => {
+        if (scrollRef.current) {
+          scrollRef.current.scrollTop = scrollRef.current.scrollHeight - previousHeight;
+        }
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível carregar o histórico.");
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  async function toggleFavorite() {
+    setFavoriteBusy(true);
+    try {
+      const data = await postJson<{ favorite: boolean }>("/api/favorites", {
+        targetType: "room",
+        targetId: room.id,
+      });
+      setFavorite(data.favorite);
+      toast.success(data.favorite ? "Sala adicionada aos favoritos." : "Sala removida dos favoritos.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar os favoritos.");
+    } finally {
+      setFavoriteBusy(false);
+    }
+  }
+
+  async function copyInvite() {
+    const link = `${window.location.origin}/invite/${room.invite_code}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Link de convite copiado.");
+    } catch {
+      toast.info(link);
+    }
+  }
+
+  async function uploadMessageImage(file?: File | null) {
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      toast.error("A imagem deve ter no máximo 6 MB.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const { url } = await uploadImage(file, "messages");
+      setImage(url);
+      composerRef.current?.focus();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a imagem.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function send() {
+    if (sending || uploading || muted) return;
+    const content = text.trim();
+    if (!content && !image) return;
+    setSending(true);
+    try {
+      await postJson(`/api/rooms/${room.id}/messages`, { content, kind, imageUrl: image });
+      setText("");
+      setImage(null);
+      await loadLatest();
+      markRead();
+      requestAnimationFrame(() => scrollToBottom(true));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a mensagem.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function saveEdit(message: RoomMessageInfo) {
+    const content = editText.trim();
+    if (!content) {
+      toast.error("A mensagem não pode ficar vazia.");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await patchJson(`/api/rooms/${room.id}/messages/${message.id}`, { content });
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === message.id ? { ...item, content, edited_at: new Date().toISOString() } : item
+        )
+      );
+      setEditingId(null);
+      toast.success("Mensagem atualizada.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível editar a mensagem.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function removeMessage() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteJson(`/api/rooms/${room.id}/messages/${deleteTarget.id}`);
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === deleteTarget.id
+            ? { ...item, content: "", image_url: null, deleted_at: new Date().toISOString() }
+            : item
+        )
+      );
+      setDeleteTarget(null);
+      toast.success("Mensagem removida.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível remover a mensagem.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function toggleHighlight(message: RoomMessageInfo) {
+    setActionBusy(`highlight:${message.id}`);
+    try {
+      await patchJson(`/api/rooms/${room.id}/messages/${message.id}`, { highlight: !message.is_highlighted });
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === message.id ? { ...item, is_highlighted: !item.is_highlighted } : item
+        )
+      );
+      toast.success(message.is_highlighted ? "Destaque removido." : "Mensagem destacada.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível destacar a mensagem.");
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  async function runModeration(body: Record<string, unknown>, key: string, success: string) {
+    setActionBusy(key);
+    try {
+      await postJson(`/api/rooms/${room.id}/moderation`, body);
+      toast.success(success);
+      await loadDetails();
+      await loadLatest();
+      router.refresh();
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível concluir a ação.");
+      return false;
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  async function confirmAction() {
+    if (!confirm) return;
+    setConfirmBusy(true);
+    try {
+      if (confirm.kind === "leave") {
+        await postJson(`/api/rooms/${room.id}/leave`, {});
+        toast.success("Você saiu da sala.");
+        router.push("/explore");
+        router.refresh();
+      } else if (confirm.kind === "deleteRoom") {
+        await deleteJson(`/api/rooms/${room.id}`);
+        toast.success("Sala excluída.");
+        router.push("/explore");
+        router.refresh();
+      } else if (confirm.kind === "kick") {
+        await runModeration({ action: "kick", targetId: confirm.member.id }, `kick:${confirm.member.id}`, `#${confirm.member.username} foi removido(a).`);
+      } else if (confirm.kind === "transfer") {
+        await runModeration({ action: "transfer", targetId: confirm.member.id }, `transfer:${confirm.member.id}`, `#${confirm.member.username} agora é proprietário(a).`);
+      }
+      setConfirm(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível concluir a ação.");
+    } finally {
+      setConfirmBusy(false);
+    }
+  }
+
+  async function submitWarn() {
+    if (!warnTarget || warnReason.trim().length < 3) return;
+    setWarnBusy(true);
+    const ok = await runModeration(
+      { action: "warn", targetId: warnTarget.id, reason: warnReason.trim() },
+      `warn:${warnTarget.id}`,
+      `Advertência aplicada a #${warnTarget.username}.`
+    );
+    setWarnBusy(false);
+    if (ok) {
+      setWarnTarget(null);
+      setWarnReason("");
+    }
+  }
+
+  async function submitMute() {
+    if (!muteTarget) return;
+    setMuteBusy(true);
+    const ok = await runModeration(
+      {
+        action: "mute",
+        targetId: muteTarget.id,
+        durationMinutes: muteMinutes,
+        reason: muteReason.trim() || undefined,
+      },
+      `mute:${muteTarget.id}`,
+      `#${muteTarget.username} foi silenciado(a).`
+    );
+    setMuteBusy(false);
+    if (ok) {
+      setMuteTarget(null);
+      setMuteReason("");
+      setMuteMinutes(60);
+    }
+  }
+
+  async function submitBan() {
+    if (!banTarget || banReason.trim().length < 3) return;
+    setBanBusy(true);
+    const ok = await runModeration(
+      {
+        action: "ban",
+        targetId: banTarget.id,
+        reason: banReason.trim(),
+        durationHours: banHours > 0 ? banHours : null,
+      },
+      `ban:${banTarget.id}`,
+      `#${banTarget.username} foi banido(a).`
+    );
+    setBanBusy(false);
+    if (ok) {
+      setBanTarget(null);
+      setBanReason("");
+      setBanHours(0);
+    }
+  }
+
+  function openSettings() {
+    setSName(room.name);
+    setSDescription(room.description);
+    setSCover(room.cover_url);
+    setSBackground(room.background_url);
+    setSOverlay(room.background_overlay);
+    setSPosition(room.background_position);
+    setSPrivate(room.is_private);
+    setSPolicy(room.join_policy === "invite_only" ? "invite_only" : room.join_policy);
+    setSMax(room.max_members);
+    setSettingsOpen(true);
+  }
+
+  async function uploadSetting(kindOfImage: "cover" | "background", file?: File | null) {
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      toast.error("A imagem deve ter no máximo 6 MB.");
+      return;
+    }
+    setUploadingSetting(kindOfImage);
+    try {
+      const { url } = await uploadImage(
+        file,
+        kindOfImage === "cover" ? "room-covers" : "room-backgrounds",
+        { roomId: room.id }
+      );
+      if (kindOfImage === "cover") setSCover(url);
+      else setSBackground(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a imagem.");
+    } finally {
+      setUploadingSetting(null);
+    }
+  }
+
+  async function saveSettings() {
+    if (sName.trim().length < 3) {
+      toast.error("O nome da sala precisa ter pelo menos 3 caracteres.");
+      return;
+    }
+    setSettingsBusy(true);
+    try {
+      await patchJson(`/api/rooms/${room.id}`, {
+        name: sName.trim(),
+        description: sDescription,
+        coverUrl: sCover,
+        backgroundUrl: sBackground,
+        backgroundOverlay: sOverlay,
+        backgroundPosition: sPosition,
+        isPrivate: sPrivate,
+        joinPolicy: sPrivate ? "invite_only" : sPolicy,
+        maxMembers: sMax,
+      });
+      toast.success("Sala atualizada.");
+      setSettingsOpen(false);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível salvar a sala.");
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
+  async function sendInvites() {
+    if (!inviteSelected.length) return;
+    setInviting(true);
+    const results = await Promise.allSettled(
+      inviteSelected.map((pick) =>
+        postJson("/api/rooms/invitations", { action: "invite", roomId: room.id, inviteeId: pick.id })
+      )
+    );
+    const ok = results.filter((result) => result.status === "fulfilled").length;
+    const failed = results.length - ok;
+    if (ok) toast.success(`${ok} convite${ok === 1 ? "" : "s"} enviado${ok === 1 ? "" : "s"}.`);
+    if (failed) toast.error(`${failed} convite${failed === 1 ? "" : "s"} não pôde ser enviado.`);
+    setInviting(false);
+    if (ok) {
+      setInviteOpen(false);
+      setInviteSelected([]);
+    }
+  }
+
+  function openCreateSheet() {
+    setEditingSheet(null);
+    setSheetName(selfMember?.rpg_name ? `Ficha de ${selfMember.rpg_name}` : "Minha ficha");
+    setSheetData({ ...EMPTY_SHEET });
+    setSheetModalOpen(true);
+  }
+
+  function openEditSheet(sheet: RoomSheetInfo) {
+    setEditingSheet(sheet);
+    setSheetName(sheet.name);
+    setSheetData({ ...EMPTY_SHEET, ...(sheet.data ?? {}) });
+    setSheetModalOpen(true);
+  }
+
+  async function saveSheet() {
+    if (!sheetName.trim()) {
+      toast.error("Dê um nome à ficha.");
+      return;
+    }
+    setSheetBusy(true);
+    try {
+      if (editingSheet) {
+        await postJson("/api/sheets", {
+          action: "update",
+          sheetId: editingSheet.id,
+          name: sheetName.trim(),
+          roomId: room.id,
+          data: sheetData,
+        });
+        toast.success("Ficha atualizada.");
+      } else {
+        await postJson("/api/sheets", {
+          action: "create",
+          name: sheetName.trim(),
+          roomId: room.id,
+          data: sheetData,
+          isDefault: false,
+        });
+        toast.success("Ficha criada.");
+      }
+      setSheetModalOpen(false);
+      await loadSheetList();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível salvar a ficha.");
+    } finally {
+      setSheetBusy(false);
+    }
+  }
+
+  async function loadSheetList() {
+    try {
+      const data = await apiFetch<{ sheets: RoomSheetInfo[] }>(`/api/rooms/${room.id}/sheets`);
+      setSheets(data.sheets);
+    } catch {
+      router.refresh();
+    }
+  }
+
+  async function deleteSheet(sheet: RoomSheetInfo) {
+    setActionBusy(`sheet:${sheet.id}`);
+    try {
+      await postJson("/api/sheets", { action: "delete", sheetId: sheet.id });
+      setSheets((current) => current.filter((item) => item.id !== sheet.id));
+      toast.success("Ficha excluída.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível excluir a ficha.");
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  const renderedMessages = useMemo(() => {
+    return messages.map((message, index) => {
+      const previous = messages[index - 1];
+      const isNewDay = !previous || !sameDay(previous.created_at, message.created_at);
+      const grouped =
+        !isNewDay &&
+        Boolean(previous) &&
+        previous.kind !== "system" &&
+        message.kind !== "system" &&
+        previous.author_id === message.author_id &&
+        previous.kind === message.kind &&
+        new Date(message.created_at).getTime() - new Date(previous.created_at).getTime() < 5 * 60_000;
+      return { message, isNewDay, grouped };
+    });
+  }, [messages]);
+
+  const memberRow = (member: RoomMemberInfo) => {
+    const isSelf = member.id === currentUserId;
+    const isMemberOwner = member.role === "owner";
+    const targetWarnings = activeWarnings.get(member.id) ?? 0;
+    const mutedMember = Boolean(member.muted_until && new Date(member.muted_until).getTime() > Date.now());
+    const canActOn = !isSelf && !isMemberOwner && (isOwner || member.role !== "admin");
+    const busy = (key: string) => actionBusy === `${key}:${member.id}`;
+
+    return (
+      <div key={member.id} className="group flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-white/[0.035]">
+        <Link href={`/profile/${member.username}`} className="shrink-0">
+          <Avatar
+            username={member.username}
+            src={member.avatar_url}
+            frameClass={member.frame_css_class}
+            frameImage={member.frame_image_url}
+            position={member.avatar_framing}
+            presence={member.presence}
+            size="sm"
+          />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <Link href={`/profile/${member.username}`} className="block truncate text-[11px] font-semibold text-silver/90 hover:text-violet-200">
+            #{member.username}
+          </Link>
+          <span className="flex flex-wrap items-center gap-x-1.5 text-[9px] text-mist/35">
+            <span className={cn(member.role === "owner" ? "text-gold/70" : member.role === "admin" ? "text-violet-300/70" : "")}>
+              {roleLabel(member.role)}
+            </span>
+            <span>· {getPresenceLabel(member.presence)}</span>
+            {mutedMember && <span className="text-amber-200/60">· silenciado</span>}
+            {canModerate && targetWarnings > 0 && <span className="text-rose-300/60">· {targetWarnings} aviso{targetWarnings === 1 ? "" : "s"}</span>}
+          </span>
+        </div>
+        {isSelf ? (
+          <span className="chip !px-1.5 !py-0.5 !text-[7px] text-violet-200/60">Você</span>
+        ) : (
+          <div className="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-0.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+            {canModerate && canActOn && (
+              <>
+                <button
+                  onClick={() => { setWarnTarget(member); setWarnReason(""); }}
+                  title="Advertir"
+                  className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-amber-500/10 hover:text-amber-200"
+                >
+                  <AlertTriangle size={11} />
+                </button>
+                {mutedMember ? (
+                  <button
+                    onClick={() => runModeration({ action: "unmute", targetId: member.id }, `unmute:${member.id}`, `#${member.username} pode falar novamente.`)}
+                    disabled={busy("unmute")}
+                    title="Remover silenciamento"
+                    className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-emerald-200"
+                  >
+                    <Volume2 size={11} />
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => { setMuteTarget(member); setMuteMinutes(60); setMuteReason(""); }}
+                    title="Silenciar"
+                    className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-amber-200"
+                  >
+                    <VolumeX size={11} />
+                  </button>
+                )}
+                {isOwner && (
+                  <>
+                    {member.role === "member" ? (
+                      <button
+                        onClick={() => runModeration({ action: "promote", targetId: member.id }, `promote:${member.id}`, `#${member.username} agora é administração.`)}
+                        disabled={busy("promote")}
+                        title="Promover a administrador"
+                        className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-violet-200"
+                      >
+                        <Shield size={11} />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => runModeration({ action: "demote", targetId: member.id }, `demote:${member.id}`, `#${member.username} não é mais administração.`)}
+                        disabled={busy("demote")}
+                        title="Remover administração"
+                        className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-amber-200"
+                      >
+                        <ShieldOff size={11} />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setConfirm({ kind: "transfer", member })}
+                      title="Transferir sala"
+                      className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-gold"
+                    >
+                      <Crown size={11} />
+                    </button>
+                    <button
+                      onClick={() => setConfirm({ kind: "kick", member })}
+                      title="Remover da sala"
+                      className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-rose-500/10 hover:text-rose-300"
+                    >
+                      <UserMinus size={11} />
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => {
+                    if (!isOwner && targetWarnings < 3) {
+                      toast.error(`São necessárias 3 advertências válidas para banir. Este membro possui ${targetWarnings}.`);
+                      return;
+                    }
+                    setBanTarget(member);
+                    setBanReason("");
+                    setBanHours(0);
+                  }}
+                  title="Banir da sala"
+                  className={cn(
+                    "grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-rose-500/10 hover:text-rose-300",
+                    !isOwner && targetWarnings < 3 && "opacity-40"
+                  )}
+                >
+                  <Ban size={11} />
+                </button>
+              </>
+            )}
+            <button
+              onClick={() => setReportMember(member)}
+              title="Denunciar membro"
+              className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-amber-500/10 hover:text-amber-200"
+            >
+              <Flag size={11} />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const moderationPanel = moderation ? (
+    <div className="space-y-5">
+      {isOwner && moderation.joinRequests.length > 0 && (
+        <section>
+          <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+            <UserPlus size={11} /> Pedidos de entrada ({moderation.joinRequests.length})
+          </h4>
+          <div className="space-y-2">
+            {moderation.joinRequests.map((request) => (
+              <div key={request.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5">
+                <div className="flex items-center gap-2">
+                  <Avatar username={request.username} src={request.avatar_url} size="xs" />
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/profile/${request.username}`} className="block truncate text-[11px] font-semibold text-silver/85 hover:text-violet-200">
+                      #{request.username}
+                    </Link>
+                    <p className="text-[8px] text-mist/30">{timeAgo(request.created_at)}</p>
+                  </div>
+                </div>
+                <div className="mt-2 flex gap-1.5">
+                  <button
+                    onClick={() => runModeration({ action: "respondJoin", requestId: request.id, accept: true }, `join:${request.id}`, "Entrada aprovada.")}
+                    disabled={actionBusy === `join:${request.id}`}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500/15 py-1 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    <Check size={9} /> Aceitar
+                  </button>
+                  <button
+                    onClick={() => runModeration({ action: "respondJoin", requestId: request.id, accept: false }, `join:${request.id}`, "Pedido recusado.")}
+                    disabled={actionBusy === `join:${request.id}`}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-white/[0.04] py-1 text-[9px] text-mist hover:text-rose-300 disabled:opacity-50"
+                  >
+                    <X size={9} /> Recusar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+          <AlertTriangle size={11} /> Advertências
+        </h4>
+        {moderation.warnings.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">Nenhuma advertência registrada.</p>
+        ) : (
+          <div className="space-y-1.5">
+            {moderation.warnings.slice(0, 10).map((warning) => (
+              <div key={warning.id} className={cn("rounded-xl border p-2.5", warning.revoked_at ? "border-white/[0.04] bg-white/[0.01] opacity-60" : "border-amber-300/10 bg-amber-400/[0.03]")}>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 flex-1 text-[10px] leading-4 text-mist/65">
+                    <Link href={`/profile/${warning.target_username}`} className="font-semibold text-silver/85">#{warning.target_username}</Link>
+                    {" — "}{warning.reason}
+                  </p>
+                  {isOwner && !warning.revoked_at && (
+                    <button
+                      onClick={() => runModeration({ action: "revokeWarning", warningId: warning.id, reason: "Removida pelo proprietário." }, `revoke:${warning.id}`, "Advertência removida.")}
+                      disabled={actionBusy === `revoke:${warning.id}`}
+                      title="Remover advertência"
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[8px] text-rose-300/60 hover:bg-rose-500/10 hover:text-rose-300"
+                    >
+                      Revogar
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-[8px] text-mist/25">
+                  por #{warning.admin_username} · {formatDateTime(warning.created_at)}
+                  {warning.revoked_at ? " · revogada" : ""}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+          <VolumeX size={11} /> Silenciados
+        </h4>
+        {moderation.mutes.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">Ninguém está silenciado.</p>
+        ) : (
+          <div className="space-y-1.5">
+            {moderation.mutes.map((mute) => (
+              <div key={mute.id} className="flex items-center gap-2 rounded-xl border border-white/[0.05] bg-white/[0.015] p-2.5">
+                <div className="min-w-0 flex-1">
+                  <Link href={`/profile/${mute.target_username}`} className="block truncate text-[10px] font-semibold text-silver/85">#{mute.target_username}</Link>
+                  <p className="text-[8px] text-mist/30">até {formatDateTime(mute.expires_at)} · por #{mute.muted_by_username}</p>
+                </div>
+                <button
+                  onClick={() => runModeration({ action: "unmute", targetId: mute.user_id }, `unmute:${mute.user_id}`, "Silenciamento removido.")}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[8px] text-emerald-300/60 hover:bg-emerald-500/10 hover:text-emerald-200"
+                >
+                  Remover
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+          <Ban size={11} /> Banidos
+        </h4>
+        {moderation.bans.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">Nenhum banimento ativo.</p>
+        ) : (
+          <div className="space-y-1.5">
+            {moderation.bans.map((ban) => (
+              <div key={ban.id} className="flex items-center gap-2 rounded-xl border border-rose-300/10 bg-rose-500/[0.03] p-2.5">
+                <div className="min-w-0 flex-1">
+                  <Link href={`/profile/${ban.target_username}`} className="block truncate text-[10px] font-semibold text-silver/85">#{ban.target_username}</Link>
+                  <p className="truncate text-[8px] text-mist/30">{ban.reason} · {ban.expires_at ? `até ${formatDateTime(ban.expires_at)}` : "permanente"}</p>
+                </div>
+                {isOwner && (
+                  <button
+                    onClick={() => runModeration({ action: "unban", targetId: ban.user_id }, `unban:${ban.user_id}`, "Banimento removido.")}
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[8px] text-emerald-300/60 hover:bg-emerald-500/10 hover:text-emerald-200"
+                  >
+                    Desbanir
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+          <Clock size={11} /> Histórico
+        </h4>
+        <div className="space-y-1">
+          {moderation.logs.slice(0, 12).map((log) => (
+            <p key={log.id} className="flex items-baseline gap-1.5 text-[9px] text-mist/35">
+              <span className="shrink-0 font-mono text-[8px] text-violet-300/50">{log.action}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {log.target_username ? `#${log.target_username}` : "—"} · #{log.actor_username ?? "sistema"}
+              </span>
+              <span className="shrink-0 text-mist/20">{timeAgo(log.created_at)}</span>
+            </p>
+          ))}
+          {moderation.logs.length === 0 && <p className="text-[9px] text-mist/25">Nenhuma ação registrada.</p>}
+        </div>
+      </section>
+    </div>
+  ) : null;
+
+  const panelContent = (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-white/[0.06] px-3 pt-3">
+        <div className="mb-2 flex items-center justify-between">
+          <div>
+            <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mist/45">A sala</h3>
+            <p className="mt-0.5 text-[9px] text-mist/30">
+              {members.length} membro{members.length === 1 ? "" : "s"} · {onlineMembers} online
+            </p>
+          </div>
+          {canManage && (
+            <IconButton label="Convidar viajantes" onClick={() => setInviteOpen(true)} className="!h-7 !w-7">
+              <UserPlus size={12} />
+            </IconButton>
+          )}
+        </div>
+        <div className="flex gap-1 rounded-lg border border-white/[0.05] bg-white/[0.02] p-0.5">
+          {([
+            { key: "members" as const, label: "Membros", icon: Users },
+            { key: "sheets" as const, label: "Fichas", icon: BookOpenText },
+            ...(canModerate ? [{ key: "moderation" as const, label: "Moderação", icon: Shield }] : []),
+          ]).map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              onClick={() => { setPanelTab(key); setPanelOpen(true); }}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[9px] font-medium transition",
+                panelTab === key ? "bg-violet-500/15 text-violet-100" : "text-mist/40 hover:text-silver"
+              )}
+            >
+              <Icon size={10} /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-2">
+        {panelTab === "members" && <div className="space-y-0.5">{members.map(memberRow)}</div>}
+        {panelTab === "sheets" && (
+          <div className="space-y-2">
+            <button
+              onClick={openCreateSheet}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-violet-300/20 bg-violet-500/[0.04] px-3 py-2.5 text-[10px] font-medium text-violet-200/70 transition hover:bg-violet-500/[0.09]"
+            >
+              <Plus size={11} /> Criar minha ficha nesta sala
+            </button>
+            {sheets.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-6 text-center text-[10px] leading-relaxed text-mist/30">
+                Nenhuma ficha desta sala ainda. Crie a sua para registrar seu personagem.
+              </p>
+            ) : (
+              sheets.map((sheet) => {
+                const own = sheet.user_id === currentUserId;
+                const expanded = expandedSheet === sheet.id;
+                const character = sheet.data?.character_name || sheet.rpg_name || sheet.username;
+                return (
+                  <div key={sheet.id} className="overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.018]">
+                    <button
+                      onClick={() => setExpandedSheet(expanded ? null : sheet.id)}
+                      className="flex w-full items-center gap-2 p-2.5 text-left"
+                    >
+                      <Avatar username={sheet.username} src={sheet.avatar_url} size="xs" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[10px] font-semibold text-silver/85">{sheet.name}</span>
+                        <span className="block truncate text-[8px] text-mist/30">{character} · #{sheet.username}</span>
+                      </span>
+                      {own && <span className="chip !px-1.5 !py-0.5 !text-[7px] text-violet-200/60">Sua</span>}
+                      <ChevronDown size={11} className={cn("shrink-0 text-mist/30 transition", expanded && "rotate-180")} />
+                    </button>
+                    {expanded && (
+                      <div className="space-y-1.5 border-t border-white/[0.05] px-3 py-2.5">
+                        {SHEET_FIELDS.filter((field) => sheet.data?.[field.key]).map((field) => (
+                          <div key={field.key}>
+                            <p className="text-[8px] uppercase tracking-[0.12em] text-mist/25">{field.label}</p>
+                            <p className="whitespace-pre-wrap text-[10px] leading-4 text-mist/60">{sheet.data[field.key]}</p>
+                          </div>
+                        ))}
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="text-[8px] text-mist/20">atualizada {timeAgo(sheet.updated_at)}</span>
+                          {own && (
+                            <span className="flex gap-1">
+                              <button onClick={() => openEditSheet(sheet)} className="rounded px-1.5 py-0.5 text-[8px] text-violet-300/60 hover:bg-violet-500/10 hover:text-violet-200">
+                                Editar
+                              </button>
+                              <button
+                                onClick={() => deleteSheet(sheet)}
+                                disabled={actionBusy === `sheet:${sheet.id}`}
+                                className="rounded px-1.5 py-0.5 text-[8px] text-rose-300/60 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
+                              >
+                                Excluir
+                              </button>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+        {panelTab === "moderation" && moderationPanel}
+      </div>
+
+      <div className="space-y-1 border-t border-white/[0.06] p-2">
+        {isOwner && (
+          <>
+            <Button variant="ghost" className="w-full !justify-start !text-[10px]" onClick={openSettings}>
+              <Settings2 size={12} /> Configurações da sala
+            </Button>
+            <Button variant="ghost" className="w-full !justify-start !text-[10px]" onClick={copyInvite}>
+              <Link2 size={12} /> Copiar link de convite
+            </Button>
+          </>
+        )}
+        <Button variant="ghost" className="w-full !justify-start !text-[10px]" onClick={() => setReportRoomOpen(true)}>
+          <Flag size={12} /> Denunciar sala
+        </Button>
+        {isOwner ? (
+          <Button variant="ghost" className="w-full !justify-start !text-[10px] !text-rose-300/70" onClick={() => setConfirm({ kind: "deleteRoom" })}>
+            <Trash2 size={12} /> Excluir sala
+          </Button>
+        ) : (
+          <Button variant="ghost" className="w-full !justify-start !text-[10px] !text-rose-300/70" onClick={() => setConfirm({ kind: "leave" })}>
+            <LogOut size={12} /> Sair da sala
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  const headerStyle = room.background_url
+    ? { backgroundImage: `url(${room.background_url})`, backgroundPosition: room.background_position, backgroundSize: "cover" }
+    : room.cover_url
+      ? { backgroundImage: `url(${room.cover_url})`, backgroundPosition: room.background_position, backgroundSize: "cover" }
+      : undefined;
+
+  return (
+    <div className="flex h-[calc(100dvh-112px)] flex-col overflow-hidden lg:h-[calc(100dvh-62px)]">
+      <header className="relative shrink-0 overflow-hidden border-b border-white/[0.07]">
+        <div
+          className="absolute inset-0 bg-gradient-to-br from-[#1a1436] via-[#101528] to-[#080c17]"
+          style={headerStyle}
+        />
+        <div
+          className="absolute inset-0 bg-[#070a14]"
+          style={{ opacity: room.background_url ? room.background_overlay / 110 : 0.55 }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#070a14]/90 via-[#070a14]/55 to-[#070a14]/20" />
+        <div className="relative flex flex-wrap items-center gap-3 px-3 py-2.5 sm:px-5">
+          <Link
+            href="/explore"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-mist transition hover:bg-white/[0.07] hover:text-silver"
+            aria-label="Voltar para exploração"
+          >
+            <ArrowLeft size={17} />
+          </Link>
+
+          {room.cover_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={room.cover_url} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-white/15 object-cover" />
+          ) : (
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/[0.06] font-display text-base text-violet-200/70">
+              {room.name.slice(0, 1).toUpperCase()}
+            </span>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className="truncate font-display text-sm font-semibold tracking-wide text-silver sm:text-base">{room.name}</h1>
+              <span className={cn("chip !gap-1 !px-1.5 !py-0.5 !text-[7px]", room.is_private ? "text-amber-200/70" : "text-emerald-200/70")}>
+                {room.is_private ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
+                {room.is_private ? "Privada" : room.join_policy === "request" ? "Aprovação" : "Aberta"}
+              </span>
+              {selfMember?.role && <span className="chip !px-1.5 !py-0.5 !text-[7px] text-violet-200/60">{roleLabel(selfMember.role)}</span>}
+            </div>
+            <p className="truncate text-[9px] text-mist/35 sm:text-[10px]">
+              {members.length} viajante{members.length === 1 ? "" : "s"} · {onlineMembers} online · por #{room.owner_username}
+              {room.description ? ` · ${room.description}` : ""}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <IconButton label={favorite ? "Remover dos favoritos" : "Favoritar sala"} onClick={toggleFavorite} disabled={favoriteBusy}>
+              <Star size={15} className={favorite ? "fill-gold text-gold" : ""} />
+            </IconButton>
+            {canManage && (
+              <>
+                <IconButton label="Copiar link de convite" onClick={copyInvite} className="hidden sm:inline-grid">
+                  <Link2 size={15} />
+                </IconButton>
+                <IconButton label="Convidar viajantes" onClick={() => setInviteOpen(true)}>
+                  <UserPlus size={15} />
+                </IconButton>
+              </>
+            )}
+            {isOwner && (
+              <IconButton label="Configurações da sala" onClick={openSettings} className="hidden sm:inline-grid">
+                <Settings2 size={15} />
+              </IconButton>
+            )}
+            <button
+              onClick={() => setPanelOpen(true)}
+              className="flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.035] px-3 py-1.5 text-[10px] text-mist transition hover:text-silver xl:hidden"
+            >
+              <Users size={13} /> {members.length}
+            </button>
+            <IconButton label="Painel da sala" className="hidden xl:inline-grid" onClick={() => setPanelOpen(true)}>
+              <Users size={15} />
+            </IconButton>
+          </div>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col pb-[57px] md:pb-0">
+          <div
+            ref={scrollRef}
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              setNearBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 160);
+            }}
+            className="chat-scroll chat-bg flex-1 overflow-y-auto px-3 py-4 sm:px-6"
+          >
+            <div className="mx-auto max-w-3xl space-y-1">
+              {hasMore && (
+                <div className="flex justify-center pb-3">
+                  <button
+                    onClick={loadOlder}
+                    disabled={loadingOlder}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#070a14]/70 px-3 py-1.5 text-[10px] text-mist/55 transition hover:text-silver disabled:opacity-50"
+                  >
+                    {loadingOlder ? <Loader2 size={11} className="animate-spin" /> : null}
+                    {loadingOlder ? "Carregando..." : "Carregar mensagens anteriores"}
+                  </button>
+                </div>
+              )}
+
+              {messages.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-16 text-center">
+                  <span className="grid h-14 w-14 place-items-center rounded-2xl border border-violet-300/15 bg-violet-500/[0.07] text-violet-300/70">
+                    <Sparkles size={22} />
+                  </span>
+                  <h2 className="mt-4 font-display text-lg text-silver">O primeiro capítulo</h2>
+                  <p className="mt-1 max-w-sm text-sm text-mist/45">
+                    Nenhuma palavra foi dita em “{room.name}” ainda. Apresente seu personagem e comece a crônica.
+                  </p>
+                  <button
+                    onClick={() => composerRef.current?.focus()}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-violet-300/20 bg-violet-500/[0.08] px-3.5 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-500/15"
+                  >
+                    <MessageCircle size={12} /> Escrever a primeira mensagem
+                  </button>
+                </div>
+              )}
+
+              {renderedMessages.map(({ message, isNewDay, grouped }) => {
+                const own = message.author_id === currentUserId;
+                const deleted = Boolean(message.deleted_at);
+
+                if (message.kind === "system") {
+                  return (
+                    <div key={message.id}>
+                      {isNewDay && (
+                        <div className="flex items-center gap-3 py-5">
+                          <span className="h-px flex-1 bg-white/[0.05]" />
+                          <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-mist/30">{dayLabel(message.created_at)}</span>
+                          <span className="h-px flex-1 bg-white/[0.05]" />
+                        </div>
+                      )}
+                      <p className="py-1 text-center text-[10px] italic text-mist/30">{message.content}</p>
+                    </div>
+                  );
+                }
+
+                const canDelete = !deleted && (own || role === "owner" || isStaff);
+                const member = members.find((item) => item.id === message.author_id);
+                return (
+                  <div key={message.id}>
+                    {isNewDay && (
+                      <div className="flex items-center gap-3 py-5">
+                        <span className="h-px flex-1 bg-white/[0.05]" />
+                        <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-mist/30">{dayLabel(message.created_at)}</span>
+                        <span className="h-px flex-1 bg-white/[0.05]" />
+                      </div>
+                    )}
+                    <div className={cn("group/message flex gap-2.5", isNewDay ? "mt-1" : "")}>
+                      <div className="w-9 shrink-0">
+                        {!grouped && (
+                          <Avatar
+                            username={message.username}
+                            src={message.avatar_url}
+                            frameClass={message.frame_css_class}
+                            frameImage={message.frame_image_url}
+                            size="sm"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 max-w-[88%] sm:max-w-[76%]">
+                        {!grouped && (
+                          <div className="mb-1 flex flex-wrap items-baseline gap-2">
+                            <Link href={`/profile/${message.username}`} className="text-[11px] font-semibold text-silver/85 hover:text-violet-200">
+                              #{message.username}
+                            </Link>
+                            {member && (
+                              <span className={cn(
+                                "text-[8px] uppercase tracking-wider",
+                                member.role === "owner" ? "text-gold/60" : member.role === "admin" ? "text-violet-300/60" : "text-mist/25"
+                              )}>
+                                {roleLabel(member.role)}
+                              </span>
+                            )}
+                            <span className="text-[8px] text-mist/25">{formatTime(message.created_at)}</span>
+                            {message.kind !== "text" && (
+                              <span className={cn(
+                                "rounded px-1 text-[7px] font-semibold uppercase tracking-wider",
+                                message.kind === "ic" ? "bg-violet-500/10 text-violet-200/60" : "bg-white/[0.05] text-mist/40"
+                              )}>
+                                {kindLabel(message.kind)}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {message.titles && message.titles.length > 0 && !deleted && (
+                          <div className="mb-1 flex flex-wrap gap-x-2 gap-y-0.5">
+                            {message.titles.map((title) => (
+                              <StyledTitle key={title.user_title_id ?? title.id} title={title} className="!text-[10px]" />
+                            ))}
+                          </div>
+                        )}
+
+                        {deleted ? (
+                          <div className="inline-block rounded-2xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-2 text-[11px] italic text-mist/30">
+                            Mensagem removida
+                          </div>
+                        ) : editingId === message.id ? (
+                          <div className="w-full min-w-[240px] rounded-2xl border border-violet-300/20 bg-[#0b0f1d] p-2">
+                            <textarea
+                              value={editText}
+                              onChange={(event) => setEditText(event.target.value)}
+                              className="field min-h-20 resize-y !text-[13px]"
+                              maxLength={10000}
+                              autoFocus
+                            />
+                            <div className="mt-2 flex justify-end gap-1.5">
+                              <button onClick={() => setEditingId(null)} className="rounded-lg px-2.5 py-1 text-[10px] text-mist/50 hover:text-silver">
+                                Cancelar
+                              </button>
+                              <button
+                                onClick={() => saveEdit(message)}
+                                disabled={savingEdit}
+                                className="inline-flex items-center gap-1 rounded-lg bg-violet-500 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-violet-400 disabled:opacity-50"
+                              >
+                                {savingEdit ? <Loader2 size={10} className="animate-spin" /> : <Save size={10} />} Salvar
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            className={cn(
+                              "rounded-2xl border px-3.5 py-2 text-[13px] leading-relaxed",
+                              message.kind === "ic"
+                                ? "border-violet-300/20 bg-gradient-to-br from-violet-500/[0.12] to-indigo-500/[0.06] font-accent italic text-silver"
+                                : message.kind === "ooc"
+                                  ? "border-white/[0.05] bg-black/20 font-mono text-[12px] text-mist/65"
+                                  : "border-white/[0.06] bg-white/[0.04] text-mist/85",
+                              grouped ? "rounded-tl-md" : "",
+                              message.is_highlighted && "ring-1 ring-gold/30 shadow-[0_0_24px_-12px_rgba(212,175,55,.5)]"
+                            )}
+                          >
+                            {message.is_highlighted && (
+                              <span className="mb-1 flex items-center gap-1 text-[8px] uppercase tracking-wider text-gold/60">
+                                <Star size={8} className="fill-gold/40" /> Destacada
+                              </span>
+                            )}
+                            {message.content && <p className="message-body whitespace-pre-wrap break-words">{message.content}</p>}
+                            {message.image_url && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={message.image_url}
+                                alt="Imagem enviada na sala"
+                                className="mt-1 max-h-72 w-full max-w-xs rounded-xl border border-white/10 object-cover"
+                                loading="lazy"
+                              />
+                            )}
+                          </div>
+                        )}
+
+                        {!deleted && editingId !== message.id && (
+                          <div className="mt-0.5 flex items-center gap-1 text-[8px] text-mist/25 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+                            {message.edited_at && <span className="mr-0.5">editada</span>}
+                            {own && (
+                              <button
+                                onClick={() => { setEditingId(message.id); setEditText(message.content); }}
+                                title="Editar mensagem"
+                                className="grid h-5 w-5 place-items-center rounded hover:bg-white/[0.06] hover:text-silver"
+                              >
+                                <Pencil size={9} />
+                              </button>
+                            )}
+                            {canModerate && (
+                              <button
+                                onClick={() => toggleHighlight(message)}
+                                disabled={actionBusy === `highlight:${message.id}`}
+                                title={message.is_highlighted ? "Remover destaque" : "Destacar mensagem"}
+                                className={cn("grid h-5 w-5 place-items-center rounded hover:bg-gold/10 hover:text-gold", message.is_highlighted && "text-gold/60")}
+                              >
+                                <Star size={9} />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                onClick={() => setDeleteTarget(message)}
+                                title="Excluir mensagem"
+                                className="grid h-5 w-5 place-items-center rounded hover:bg-rose-500/10 hover:text-rose-300"
+                              >
+                                <Trash2 size={9} />
+                              </button>
+                            )}
+                            {!own && (
+                              <button
+                                onClick={() => setReportMessage(message)}
+                                title="Denunciar mensagem"
+                                className="grid h-5 w-5 place-items-center rounded hover:bg-amber-500/10 hover:text-amber-200"
+                              >
+                                <Flag size={9} />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} />
+            </div>
+          </div>
+
+          {muted && (
+            <div className="flex items-center gap-2 border-t border-amber-300/10 bg-amber-500/[0.05] px-4 py-2 text-[10px] text-amber-200/70">
+              <VolumeX size={11} /> Você está silenciado nesta sala
+              {mutedUntil ? ` até ${formatDateTime(mutedUntil)}` : ""}. Ainda pode ler o que acontece.
+            </div>
+          )}
+
+          <div className="border-t border-white/[0.07] bg-[#080b16]/80 px-3 py-2.5 backdrop-blur sm:px-5">
+            <div className="mx-auto max-w-3xl">
+              {image && (
+                <div className="mb-2 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={image} alt="Prévia da imagem" className="h-14 w-14 rounded-lg object-cover" />
+                  <span className="flex-1 text-[10px] text-mist/45">Imagem pronta para envio</span>
+                  <button onClick={() => setImage(null)} className="grid h-7 w-7 place-items-center rounded-full text-mist/45 hover:bg-white/[0.06] hover:text-silver" aria-label="Remover imagem">
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+
+              <div className="mb-1.5 flex items-center gap-1">
+                {([
+                  { key: "text" as const, label: "Fala" },
+                  { key: "ic" as const, label: "IC" },
+                  { key: "ooc" as const, label: "OOC" },
+                ]).map((option) => (
+                  <button
+                    key={option.key}
+                    onClick={() => setKind(option.key)}
+                    className={cn(
+                      "rounded-md px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider transition",
+                      kind === option.key
+                        ? option.key === "ic"
+                          ? "bg-violet-500/20 text-violet-100"
+                          : option.key === "ooc"
+                            ? "bg-white/[0.08] text-silver"
+                            : "bg-gold/15 text-gold/80"
+                        : "text-mist/30 hover:text-silver"
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+                <span className="ml-1 text-[8px] text-mist/20">
+                  {kind === "ic" ? "Ações e falas no personagem" : kind === "ooc" ? "Conversa fora do personagem" : "Mensagem comum"}
+                </span>
+              </div>
+
+              <div className="flex items-end gap-2">
+                <input
+                  ref={imageInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  onChange={(event) => uploadMessageImage(event.target.files?.[0])}
+                />
+                <IconButton label="Anexar imagem" onClick={() => imageInput.current?.click()} disabled={uploading || sending || muted}>
+                  {uploading ? <Loader2 size={15} className="animate-spin" /> : <ImagePlus size={15} />}
+                </IconButton>
+                <textarea
+                  ref={composerRef}
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      send();
+                    }
+                  }}
+                  rows={1}
+                  maxLength={10000}
+                  disabled={muted}
+                  placeholder={
+                    muted
+                      ? "Você não pode falar enquanto estiver silenciado."
+                      : kind === "ic"
+                        ? "Descreva uma ação ou fale no personagem..."
+                        : kind === "ooc"
+                          ? "Converse fora do personagem..."
+                          : "Escreva para a sala..."
+                  }
+                  className="field max-h-32 min-h-[42px] flex-1 resize-none !py-2.5 !text-[13px] disabled:opacity-50"
+                  aria-label="Escreva uma mensagem"
+                />
+                <button
+                  onClick={send}
+                  disabled={sending || uploading || muted || (!text.trim() && !image)}
+                  className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-[0_10px_30px_-10px_rgba(139,92,246,.8)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Enviar mensagem"
+                >
+                  {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                </button>
+              </div>
+              <p className="mt-1 hidden text-right text-[9px] text-mist/20 sm:block">Enter envia · Shift + Enter quebra a linha</p>
+            </div>
+          </div>
+        </div>
+
+        <aside className="hidden w-80 shrink-0 border-l border-white/[0.07] bg-[#070a14]/55 xl:block">
+          {panelContent}
+        </aside>
+      </div>
+
+      <Modal open={panelOpen} onClose={() => setPanelOpen(false)} title={room.name} size="sm" description="Membros, fichas e moderação da sala.">
+        <div className="max-h-[68vh] -mx-1">{panelContent}</div>
+      </Modal>
+
+      <Modal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        title="Configurações da sala"
+        description="Identidade, aparência, privacidade e limite de participantes."
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSettingsOpen(false)} disabled={settingsBusy}>Cancelar</Button>
+            <Button onClick={saveSettings} disabled={settingsBusy || sName.trim().length < 3}>
+              {settingsBusy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+            <div className="space-y-2">
+              <span className="field-label">Capa</span>
+              <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-[#1a1436] to-[#0b0f1d]">
+                {sCover ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={sCover} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="grid h-full w-full place-items-center text-[10px] text-mist/30">Sem capa</span>
+                )}
+              </div>
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => coverInput.current?.click()}
+                  disabled={uploadingSetting === "cover"}
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+                >
+                  {uploadingSetting === "cover" ? <Loader2 size={10} className="animate-spin" /> : <ImagePlus size={10} />} Enviar
+                </button>
+                {sCover && (
+                  <button onClick={() => setSCover(null)} className="rounded-lg border border-white/10 px-2 py-1.5 text-[9px] text-mist/50 hover:text-rose-300">
+                    Limpar
+                  </button>
+                )}
+              </div>
+              <input
+                ref={coverInput}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={(event) => uploadSetting("cover", event.target.files?.[0])}
+              />
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="field-label" htmlFor="room-name">Nome da sala</label>
+                <input id="room-name" value={sName} onChange={(event) => setSName(event.target.value)} minLength={3} maxLength={60} className="field" />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="room-description">Descrição</label>
+                <textarea id="room-description" value={sDescription} onChange={(event) => setSDescription(event.target.value)} maxLength={1200} className="field min-h-24 resize-y" />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
+            <p className="field-label">Fundo da sala</p>
+            <div className="relative mt-2 aspect-[3/1] overflow-hidden rounded-lg border border-white/10 bg-[#0a0e1b]">
+              {sBackground ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={sBackground} alt="" className="h-full w-full object-cover" style={{ objectPosition: sPosition }} />
+              ) : (
+                <span className="grid h-full w-full place-items-center text-[10px] text-mist/30">Sem imagem de fundo</span>
+              )}
+              <span className="pointer-events-none absolute inset-0 bg-[#070a14]" style={{ opacity: sOverlay / 110 }} />
+            </div>
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <button
+                onClick={() => backgroundInput.current?.click()}
+                disabled={uploadingSetting === "background"}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+              >
+                {uploadingSetting === "background" ? <Loader2 size={10} className="animate-spin" /> : <ImagePlus size={10} />} Enviar fundo
+              </button>
+              {sBackground && (
+                <button onClick={() => setSBackground(null)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[9px] text-mist/50 hover:text-rose-300">
+                  Limpar
+                </button>
+              )}
+              <div className="min-w-40 flex-1">
+                <label className="field-label !mb-1" htmlFor="overlay">Escurecimento: {sOverlay}%</label>
+                <input id="overlay" type="range" min={0} max={90} step={5} value={sOverlay} onChange={(event) => setSOverlay(Number(event.target.value))} className="w-full accent-violet-500" />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="bg-position">Posição</label>
+                <select id="bg-position" value={sPosition} onChange={(event) => setSPosition(event.target.value)} className="field w-28 !py-1.5 !text-[10px]">
+                  <option value="center">Centro</option>
+                  <option value="top">Topo</option>
+                  <option value="bottom">Base</option>
+                  <option value="left">Esquerda</option>
+                  <option value="right">Direita</option>
+                </select>
+              </div>
+            </div>
+            <input
+              ref={backgroundInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              onChange={(event) => uploadSetting("background", event.target.files?.[0])}
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="field-label" htmlFor="join-policy">Política de entrada</label>
+              <select id="join-policy" value={sPrivate ? "invite_only" : sPolicy} onChange={(event) => setSPolicy(event.target.value)} disabled={sPrivate} className="field text-xs disabled:opacity-50">
+                <option value="open">Aberta</option>
+                <option value="request">Requer aprovação</option>
+                <option value="invite_only">Somente por convite</option>
+              </select>
+            </div>
+            <div>
+              <label className="field-label" htmlFor="max-members">Limite de membros</label>
+              <input id="max-members" type="number" min={2} max={500} value={sMax} onChange={(event) => setSMax(Number(event.target.value))} className="field text-xs" />
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.015] p-3 text-[11px] text-mist/60">
+            <input type="checkbox" checked={sPrivate} onChange={(event) => setSPrivate(event.target.checked)} className="mt-0.5 accent-violet-500" />
+            <span>
+              <strong className="block text-silver">Sala privada</strong>
+              Salas privadas só podem ser acessadas por link de convite. A política de entrada é fixada em “somente por convite”.
+            </span>
+          </label>
+
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
+            <p className="field-label">Identificação e convite</p>
+            <div className="mt-1 space-y-1 text-[10px] text-mist/45">
+              <p>ID público: <span className="font-mono text-silver/70">{room.public_id}</span></p>
+              <p className="truncate">Link de convite: <span className="font-mono text-violet-300/60">{room.invite_code}</span></p>
+            </div>
+            <button onClick={copyInvite} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[9px] text-silver hover:bg-white/[0.08]">
+              <Copy size={10} /> Copiar link
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        title="Convidar viajantes"
+        description="Busque por nome ou personagem. O convite aparecerá nas notificações do viajante."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setInviteOpen(false)} disabled={inviting}>Cancelar</Button>
+            <Button onClick={sendInvites} disabled={inviting || !inviteSelected.length}>
+              {inviting ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />} Enviar convites
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <UserPicker
+            selected={inviteSelected}
+            onToggle={(pick) =>
+              setInviteSelected((current) =>
+                current.some((item) => item.id === pick.id)
+                  ? current.filter((item) => item.id !== pick.id)
+                  : [...current, pick]
+              )
+            }
+            excludeIds={members.map((member) => member.id)}
+            autoFocus
+          />
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
+            <p className="text-[10px] text-mist/40">Também pode compartilhar o link direto:</p>
+            <button onClick={copyInvite} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-500/[0.08] px-2.5 py-1.5 text-[9px] text-violet-200 hover:bg-violet-500/15">
+              <Link2 size={10} /> Copiar link de convite
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={sheetModalOpen}
+        onClose={() => setSheetModalOpen(false)}
+        title={editingSheet ? "Editar ficha" : "Nova ficha da sala"}
+        description={`A ficha ficará vinculada a “${room.name}” e visível aos membros.`}
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSheetModalOpen(false)} disabled={sheetBusy}>Cancelar</Button>
+            <Button onClick={saveSheet} disabled={sheetBusy || !sheetName.trim()}>
+              {sheetBusy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar ficha
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="field-label" htmlFor="sheet-name">Nome da ficha</label>
+            <input id="sheet-name" value={sheetName} onChange={(event) => setSheetName(event.target.value)} maxLength={60} className="field" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {SHEET_FIELDS.map((field) => (
+              <div key={field.key} className={field.multiline ? "sm:col-span-2" : ""}>
+                <label className="field-label" htmlFor={`sheet-${field.key}`}>{field.label}</label>
+                {field.multiline ? (
+                  <textarea
+                    id={`sheet-${field.key}`}
+                    value={sheetData[field.key] ?? ""}
+                    onChange={(event) => setSheetData((current) => ({ ...current, [field.key]: event.target.value }))}
+                    placeholder={field.placeholder}
+                    maxLength={3000}
+                    className="field min-h-20 resize-y !text-[12px]"
+                  />
+                ) : (
+                  <input
+                    id={`sheet-${field.key}`}
+                    value={sheetData[field.key] ?? ""}
+                    onChange={(event) => setSheetData((current) => ({ ...current, [field.key]: event.target.value }))}
+                    placeholder={field.placeholder}
+                    maxLength={3000}
+                    className="field !text-[12px]"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(warnTarget)}
+        onClose={() => setWarnTarget(null)}
+        title="Aplicar advertência"
+        description={warnTarget ? `Advertir #${warnTarget.username} em “${room.name}”.` : ""}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setWarnTarget(null)} disabled={warnBusy}>Cancelar</Button>
+            <Button onClick={submitWarn} disabled={warnBusy || warnReason.trim().length < 3}>
+              {warnBusy ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />} Advertir
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-[11px] leading-relaxed text-mist/50">
+            A advertência é registrada no histórico da sala. {!isOwner && "Administradores podem advertir o mesmo membro apenas uma vez a cada 24 horas."}
+            {" "}Três advertências válidas permitem banimento por administradores.
+          </p>
+          <div>
+            <label className="field-label" htmlFor="warn-reason">Motivo</label>
+            <textarea id="warn-reason" value={warnReason} onChange={(event) => setWarnReason(event.target.value)} minLength={3} maxLength={500} className="field min-h-24 resize-y" placeholder="Descreva a conduta observada..." />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(muteTarget)}
+        onClose={() => setMuteTarget(null)}
+        title="Silenciar participante"
+        description={muteTarget ? `#${muteTarget.username} não poderá falar até o silenciamento terminar.` : ""}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setMuteTarget(null)} disabled={muteBusy}>Cancelar</Button>
+            <Button onClick={submitMute} disabled={muteBusy}>
+              {muteBusy ? <Loader2 size={14} className="animate-spin" /> : <VolumeX size={14} />} Silenciar
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="field-label" htmlFor="mute-duration">Duração</label>
+            <select id="mute-duration" value={muteMinutes} onChange={(event) => setMuteMinutes(Number(event.target.value))} className="field text-xs">
+              <option value={5}>5 minutos</option>
+              <option value={15}>15 minutos</option>
+              <option value={60}>1 hora</option>
+              <option value={360}>6 horas</option>
+              <option value={1440}>24 horas</option>
+              <option value={10080}>7 dias</option>
+            </select>
+          </div>
+          <div>
+            <label className="field-label" htmlFor="mute-reason">Motivo (opcional)</label>
+            <input id="mute-reason" value={muteReason} onChange={(event) => setMuteReason(event.target.value)} maxLength={300} className="field" />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(banTarget)}
+        onClose={() => setBanTarget(null)}
+        title="Banir da sala"
+        description={banTarget ? `#${banTarget.username} será removido(a) e não poderá voltar enquanto o banimento durar.` : ""}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setBanTarget(null)} disabled={banBusy}>Cancelar</Button>
+            <Button variant="danger" onClick={submitBan} disabled={banBusy || banReason.trim().length < 3}>
+              {banBusy ? <Loader2 size={14} className="animate-spin" /> : <Ban size={14} />} Banir
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {!isOwner && (
+            <p className="rounded-xl border border-amber-300/15 bg-amber-400/[0.05] p-3 text-[10px] leading-relaxed text-amber-200/70">
+              Como administrador, o banimento exige 3 advertências válidas contra este membro. O proprietário pode banir diretamente.
+            </p>
+          )}
+          <div>
+            <label className="field-label" htmlFor="ban-duration">Duração</label>
+            <select id="ban-duration" value={banHours} onChange={(event) => setBanHours(Number(event.target.value))} className="field text-xs">
+              <option value={0}>Permanente</option>
+              <option value={24}>24 horas</option>
+              <option value={72}>72 horas</option>
+              <option value={168}>7 dias</option>
+              <option value={720}>30 dias</option>
+            </select>
+          </div>
+          <div>
+            <label className="field-label" htmlFor="ban-reason">Motivo</label>
+            <textarea id="ban-reason" value={banReason} onChange={(event) => setBanReason(event.target.value)} minLength={3} maxLength={500} className="field min-h-24 resize-y" placeholder="Explique o motivo do banimento..." />
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        onClose={() => setConfirm(null)}
+        onConfirm={confirmAction}
+        title={
+          confirm?.kind === "leave"
+            ? "Sair da sala"
+            : confirm?.kind === "deleteRoom"
+              ? "Excluir sala"
+              : confirm?.kind === "kick"
+                ? "Remover da sala"
+                : "Transferir propriedade"
+        }
+        description={
+          confirm?.kind === "leave"
+            ? "Você deixará de ver as mensagens e membros desta sala. Poderá entrar novamente se a política permitir."
+            : confirm?.kind === "deleteRoom"
+              ? "A sala será encerrada para todos os membros. Esta ação não pode ser desfeita."
+              : confirm?.kind === "kick"
+                ? `#${confirm.member.username} perderá acesso à sala e poderá entrar novamente se a política permitir.`
+                : confirm?.kind === "transfer"
+                  ? `#${confirm.member.username} se tornará proprietário(a) e você passará a administração.`
+                  : ""
+        }
+        confirmLabel={confirm?.kind === "transfer" ? "Transferir" : confirm?.kind === "leave" ? "Sair" : "Confirmar"}
+        danger={confirm?.kind !== "transfer"}
+        loading={confirmBusy}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={removeMessage}
+        title="Excluir mensagem"
+        description="A mensagem será removida para todos os membros e não poderá ser recuperada."
+        confirmLabel="Excluir"
+        danger
+        loading={deleting}
+      />
+
+      {reportMessage && (
+        <ReportDialog
+          open={Boolean(reportMessage)}
+          onClose={() => setReportMessage(null)}
+          targetType="room_message"
+          targetId={reportMessage.id}
+          targetLabel={`mensagem de #${reportMessage.username} em “${room.name}”`}
+        />
+      )}
+
+      {reportMember && (
+        <ReportDialog
+          open={Boolean(reportMember)}
+          onClose={() => setReportMember(null)}
+          targetType="user"
+          targetId={reportMember.id}
+          targetLabel={`#${reportMember.username}`}
+        />
+      )}
+
+      {reportRoomOpen && (
+        <ReportDialog
+          open={reportRoomOpen}
+          onClose={() => setReportRoomOpen(false)}
+          targetType="room"
+          targetId={room.id}
+          targetLabel={`a sala “${room.name}”`}
+        />
+      )}
+    </div>
+  );
+}
