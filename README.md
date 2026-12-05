@@ -75,7 +75,7 @@ Acesse [http://localhost:3000](http://localhost:3000).
 
 ### Perfis
 - Avatar com enquadramento (posição e zoom), capa, nome de RPG, bio, pronomes e links.
-- Molduras animadas e inventário de molduras.
+- Molduras animadas e inventário de molduras: 8 desbloqueiam com o tempo de conta, 2 são exclusivas da equipe, 1 do fundador e 2 só por concessão do fundador.
 - Títulos com fontes, cores e efeitos; até 5 equipados.
 - Curtidas, comentários com respostas/curtidas, fichas públicas.
 - Privacidade configurável (perfil, amizades, fichas, presença).

@@ -57,7 +57,7 @@ try {
 
   await client.query(
     `INSERT INTO user_frames (user_id, frame_id, granted_by)
-     SELECT $1, f.id, $1 FROM frames f WHERE f.owner_only = true
+     SELECT $1, f.id, $1 FROM frames f WHERE f.access IN ('staff', 'founder', 'grant')
      ON CONFLICT DO NOTHING`,
     [userId]
   );

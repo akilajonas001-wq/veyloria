@@ -4,6 +4,7 @@ import { cleanText, jsonError, parseBody, requireApiUser } from "@/lib/api";
 import { one, query } from "@/lib/db";
 import { deleteImage } from "@/lib/storage";
 import { normalizeAccent } from "@/lib/profile-color";
+import { frameLockedMessage, frameUnlockState } from "@/lib/frames";
 
 const schema = z.object({
   rpgName: z.string().trim().max(40).nullable().optional(),
@@ -38,11 +39,35 @@ export async function PATCH(request: Request) {
     if (data.coverUrl !== undefined && !validUpload(data.coverUrl)) return NextResponse.json({ error: "Capa inválida." }, { status: 422 });
 
     if (data.equippedFrameId) {
-      const frame = await one<{ id: string }>(
-        "SELECT id FROM frames WHERE id = $1 AND is_active = true AND (owner_only = false OR $2::boolean)",
-        [data.equippedFrameId, user.global_role === "platform_owner"]
+      const frame = await one<{ id: string; access: string; unlock_days: number | null }>(
+        "SELECT id, access, unlock_days FROM frames WHERE id = $1 AND is_active = true",
+        [data.equippedFrameId]
       );
       if (!frame) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });
+      const granted = Boolean(
+        await one("SELECT 1 FROM user_frames WHERE user_id = $1 AND frame_id = $2 AND revoked_at IS NULL LIMIT 1", [user.id, frame.id])
+      );
+      const state = frameUnlockState({
+        access: frame.access,
+        unlockDays: frame.unlock_days,
+        createdAt: user.created_at,
+        role: user.global_role,
+        granted,
+      });
+      if (!state.owned) {
+        return NextResponse.json(
+          {
+            error: frameLockedMessage({
+              access: frame.access,
+              unlockDays: frame.unlock_days,
+              createdAt: user.created_at,
+              role: user.global_role,
+              granted,
+            }),
+          },
+          { status: 403 }
+        );
+      }
       await query(
         `INSERT INTO user_frames (user_id, frame_id, granted_by)
          VALUES ($1, $2, $1)

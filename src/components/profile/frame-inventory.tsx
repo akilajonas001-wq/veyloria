@@ -17,6 +17,8 @@ export type InventoryFrame = {
   image_url: string | null;
   owned: boolean;
   equipped: boolean;
+  lockLabel?: string | null;
+  progress?: number | null;
 };
 
 export function FrameInventory({
@@ -54,7 +56,7 @@ export function FrameInventory({
     }
   }
 
-  const owned = frames.filter((frame) => frame.owned);
+  const owned = frames.filter((frame) => frame.owned).sort((a, b) => Number(b.equipped) - Number(a.equipped));
   const locked = frames.filter((frame) => !frame.owned);
 
   return (
@@ -66,7 +68,9 @@ export function FrameInventory({
           </h3>
           <span className="text-[10px] text-mist/30">{owned.length} de {frames.length}</span>
         </div>
-        <p className="mb-3 text-[9px] leading-relaxed text-mist/30">Todas as molduras são gratuitas e podem ser equipadas a qualquer momento.</p>
+        <p className="mb-3 text-[9px] leading-relaxed text-mist/30">
+          Algumas molduras desbloqueiam com o tempo de conta, outras são exclusivas da equipe, do fundador ou concedidas por ele.
+        </p>
         {owned.length === 0 ? (
           <p className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-[11px] text-mist/35">
             Nenhuma moldura disponível no momento.
@@ -115,10 +119,25 @@ export function FrameInventory({
           <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/35">Colecionáveis bloqueados</h3>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {locked.map((frame) => (
-              <div key={frame.id} className={cn("flex flex-col items-center rounded-xl border border-white/[0.04] bg-white/[0.01] p-3 opacity-55", frame.image_url ? "gap-4 pt-5" : "gap-1.5")}>
+              <div
+                key={frame.id}
+                title={frame.lockLabel ?? "Bloqueada"}
+                className={cn(
+                  "flex flex-col items-center rounded-xl border border-white/[0.04] bg-white/[0.01] p-3 opacity-60",
+                  frame.image_url ? "gap-4 pt-5" : "gap-1.5"
+                )}
+              >
                 <Avatar username={username} src={avatarUrl} frameClass={frame.css_class} frameImage={frame.image_url} position={framing} size="md" />
-                <span className="text-[10px] text-mist/60">{frame.name}</span>
-                <span className="text-[8px] uppercase tracking-wider text-mist/25">Bloqueada</span>
+                <span className="text-center text-[10px] text-mist/60">{frame.name}</span>
+                {typeof frame.progress === "number" && (
+                  <span className="h-[3px] w-12 overflow-hidden rounded-full bg-white/[0.07]">
+                    <span
+                      className="block h-full rounded-full bg-violet-300/70"
+                      style={{ width: `${Math.round(Math.min(1, Math.max(0, frame.progress)) * 100)}%` }}
+                    />
+                  </span>
+                )}
+                <span className="text-center text-[8px] tracking-wide text-mist/35">{frame.lockLabel ?? "Bloqueada"}</span>
               </div>
             ))}
           </div>

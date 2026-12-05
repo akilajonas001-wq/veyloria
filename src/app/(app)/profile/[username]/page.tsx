@@ -25,9 +25,11 @@ import { ProfileLikeButton } from "@/components/profile/profile-like-button";
 import { TitleManager, type OwnedTitle } from "@/components/profile/title-manager";
 import { RoleManager } from "@/components/profile/role-manager";
 import { FrameInventory } from "@/components/profile/frame-inventory";
+import { FrameGrants } from "@/components/profile/frame-grants";
 import { SheetManager, type SheetItem } from "@/components/profile/sheet-manager";
 import { EmptyState } from "@/components/ui/empty-state";
 import { accentTextStyle, resolveProfileAccent } from "@/lib/profile-color";
+import { frameUnlockState } from "@/lib/frames";
 import { cn, formatDate, getPresenceLabel, isAdminRole, isStaffRole, timeAgo } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -129,6 +131,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
     sheetRows,
     sheetRooms,
     allFrames,
+    grantableFrames,
     warningRows,
   ] = await Promise.all([
     getEquippedTitlesForUsers([profile.id]),
@@ -251,18 +254,52 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           description: string | null;
           css_class: string | null;
           image_url: string | null;
-          owned: boolean;
+          access: string;
+          unlock_days: number | null;
+          granted: boolean;
           equipped: boolean;
         }>(
           `SELECT f.id, f.name, f.category, f.description, f.css_class, f.image_url,
-                  TRUE AS owned,
+                  f.access, f.unlock_days,
+                  EXISTS(
+                    SELECT 1 FROM user_frames uf
+                     WHERE uf.user_id = p.user_id AND uf.frame_id = f.id AND uf.revoked_at IS NULL
+                  ) AS granted,
                   (p.equipped_frame_id = f.id) AS equipped
              FROM frames f
              CROSS JOIN profiles p
             WHERE f.is_active = true AND p.user_id = $1
-              AND (f.owner_only = false OR $2::boolean)
-            ORDER BY f.owner_only ASC, f.category ASC, f.name ASC`,
-          [profile.id, isPlatformOwner]
+            ORDER BY CASE f.access
+                       WHEN 'time' THEN 0
+                       WHEN 'staff' THEN 1
+                       WHEN 'founder' THEN 2
+                       WHEN 'grant' THEN 3
+                       ELSE 4
+                     END,
+                     CASE WHEN f.access = 'time' THEN f.unlock_days END ASC NULLS LAST,
+                     f.category ASC, f.name ASC`,
+          [profile.id]
+        )
+      : Promise.resolve([]),
+    isPlatformOwner && !isSelf
+      ? query<{
+          id: string;
+          name: string;
+          category: string;
+          css_class: string | null;
+          image_url: string | null;
+          access: string;
+          granted: boolean;
+        }>(
+          `SELECT f.id, f.name, f.category, f.css_class, f.image_url, f.access,
+                  EXISTS(
+                    SELECT 1 FROM user_frames uf
+                     WHERE uf.user_id = $1 AND uf.frame_id = f.id AND uf.revoked_at IS NULL
+                  ) AS granted
+             FROM frames f
+            WHERE f.is_active = true AND f.access IN ('staff', 'founder', 'grant')
+            ORDER BY CASE f.access WHEN 'staff' THEN 0 WHEN 'founder' THEN 1 ELSE 2 END, f.name ASC`,
+          [profile.id]
         )
       : Promise.resolve([]),
     isSelf || staff
@@ -288,6 +325,39 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
     isOfficial: row.is_official,
     canEdit: canManageTitles,
     canRevoke: canManageTitles || isSelf,
+  }));
+
+  const inventoryFrames = allFrames.map((frame) => {
+    const state = frameUnlockState({
+      access: frame.access,
+      unlockDays: frame.unlock_days,
+      createdAt: profile.created_at,
+      role: profile.global_role,
+      granted: frame.granted,
+    });
+    return {
+      id: frame.id,
+      name: frame.name,
+      category: frame.category,
+      description: frame.description,
+      css_class: frame.css_class,
+      image_url: frame.image_url,
+      owned: state.owned,
+      equipped: frame.equipped,
+      lockLabel: state.label,
+      progress: state.progress,
+    };
+  });
+
+  const framesToGrant = grantableFrames.map((frame) => ({
+    ...frame,
+    owned: frameUnlockState({
+      access: frame.access,
+      unlockDays: null,
+      createdAt: profile.created_at,
+      role: profile.global_role,
+      granted: frame.granted,
+    }).owned,
   }));
 
   const titleMap = await getEquippedTitlesForUsers(Array.from(new Set(commentRows.map((row) => row.author_id))));
@@ -541,9 +611,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             </div>
 
             <aside className="space-y-6">
-              {isSelf && allFrames.length > 0 && (
+              {isSelf && inventoryFrames.length > 0 && (
                 <section className="soft-panel p-5">
-                  <FrameInventory username={profile.username} avatarUrl={profile.avatar_url} framing={profile.avatar_framing} frames={allFrames} />
+                  <FrameInventory username={profile.username} avatarUrl={profile.avatar_url} framing={profile.avatar_framing} frames={inventoryFrames} />
                 </section>
               )}
 
@@ -568,6 +638,16 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                   </h2>
                   <RoleManager userId={profile.id} username={profile.username} role={profile.global_role} />
                 </section>
+              )}
+
+              {isPlatformOwner && !isSelf && grantableFrames.length > 0 && (
+                <FrameGrants
+                  targetId={profile.id}
+                  targetUsername={profile.username}
+                  avatarUrl={profile.avatar_url}
+                  framing={profile.avatar_framing}
+                  frames={framesToGrant}
+                />
               )}
 
               {warningRows.length > 0 && (isSelf || staff) && (

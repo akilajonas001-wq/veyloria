@@ -4,6 +4,7 @@ import { cleanText, isStaff, jsonError, parseBody, requireApiUser } from "@/lib/
 import { one, query } from "@/lib/db";
 import { createNotification } from "@/lib/notifications";
 import { FRAME_CATEGORIES } from "@/lib/titles";
+import { frameLockedMessage, frameUnlockState, isExclusiveAccess } from "@/lib/frames";
 
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("equip"), frameId: z.string().uuid() }),
@@ -21,17 +22,50 @@ const schema = z.discriminatedUnion("action", [
   }),
 ]);
 
+type FrameRow = {
+  id: string;
+  name: string;
+  access: string;
+  unlock_days: number | null;
+};
+
+async function hasGrant(userId: string, frameId: string) {
+  return Boolean(
+    await one("SELECT 1 FROM user_frames WHERE user_id = $1 AND frame_id = $2 AND revoked_at IS NULL LIMIT 1", [userId, frameId])
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const user = await requireApiUser();
     const data = await parseBody(request, schema);
 
     if (data.action === "equip") {
-      const frame = await one<{ id: string }>(
-        "SELECT id FROM frames WHERE id = $1 AND is_active = true AND (owner_only = false OR $2::boolean)",
-        [data.frameId, user.global_role === "platform_owner"]
+      const frame = await one<FrameRow>(
+        "SELECT id, name, access, unlock_days FROM frames WHERE id = $1 AND is_active = true",
+        [data.frameId]
       );
       if (!frame) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });
+
+      const granted = await hasGrant(user.id, frame.id);
+      const state = frameUnlockState({
+        access: frame.access,
+        unlockDays: frame.unlock_days,
+        createdAt: user.created_at,
+        role: user.global_role,
+        granted,
+      });
+      if (!state.owned) {
+        const error = frameLockedMessage({
+          access: frame.access,
+          unlockDays: frame.unlock_days,
+          createdAt: user.created_at,
+          role: user.global_role,
+          granted,
+        });
+        return NextResponse.json({ error }, { status: 403 });
+      }
+
       await query(
         `INSERT INTO user_frames (user_id, frame_id, granted_by)
          VALUES ($1, $2, $1)
@@ -49,20 +83,20 @@ export async function POST(request: Request) {
 
     if (data.action === "grant") {
       if (!isStaff(user.global_role)) return NextResponse.json({ error: "Apenas a equipe pode conceder molduras." }, { status: 403 });
-      const frame = await one<{ id: string; name: string; owner_only: boolean }>(
-        "SELECT id,name,owner_only FROM frames WHERE id = $1 AND is_active = true",
+      const frame = await one<FrameRow>(
+        "SELECT id, name, access, unlock_days FROM frames WHERE id = $1 AND is_active = true",
         [data.frameId]
       );
       if (!frame) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });
-      if (frame.owner_only) {
-        if (user.global_role !== "platform_owner") {
-          return NextResponse.json({ error: "Apenas o dono da plataforma pode conceder molduras exclusivas." }, { status: 403 });
-        }
-        const targetOwner = await one("SELECT 1 FROM users WHERE id = $1 AND global_role = 'platform_owner'", [data.targetUserId]);
-        if (!targetOwner) {
-          return NextResponse.json({ error: "Molduras exclusivas só podem ser concedidas a donos da plataforma." }, { status: 403 });
-        }
+
+      // Molduras exclusivas só podem ser concedidas por um fundador, para qualquer viajante.
+      if (isExclusiveAccess(frame.access) && user.global_role !== "platform_owner") {
+        return NextResponse.json({ error: "Apenas o fundador pode conceder molduras exclusivas." }, { status: 403 });
       }
+
+      const target = await one<{ id: string }>("SELECT id FROM users WHERE id = $1 AND status = 'active'", [data.targetUserId]);
+      if (!target) return NextResponse.json({ error: "Viajante não encontrado." }, { status: 404 });
+
       await query(
         `INSERT INTO user_frames (user_id,frame_id,granted_by) VALUES ($1,$2,$3)
          ON CONFLICT (user_id,frame_id) WHERE revoked_at IS NULL DO UPDATE SET granted_by = EXCLUDED.granted_by, granted_at = now()`,
@@ -83,9 +117,10 @@ export async function POST(request: Request) {
 
     if (data.action === "revoke") {
       if (!isStaff(user.global_role)) return NextResponse.json({ error: "Apenas a equipe pode remover molduras." }, { status: 403 });
-      const frame = await one<{ owner_only: boolean }>("SELECT owner_only FROM frames WHERE id = $1", [data.frameId]);
-      if (frame?.owner_only && user.global_role !== "platform_owner") {
-        return NextResponse.json({ error: "Apenas o dono da plataforma pode remover molduras exclusivas." }, { status: 403 });
+      const frame = await one<{ name: string; access: string }>("SELECT name, access FROM frames WHERE id = $1", [data.frameId]);
+      if (!frame) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });
+      if (isExclusiveAccess(frame.access) && user.global_role !== "platform_owner") {
+        return NextResponse.json({ error: "Apenas o fundador pode remover molduras exclusivas." }, { status: 403 });
       }
       await query(
         "UPDATE user_frames SET revoked_at = now(), revoked_by = $1 WHERE user_id = $2 AND frame_id = $3 AND revoked_at IS NULL",
@@ -108,18 +143,10 @@ export async function POST(request: Request) {
     if (data.action === "create") {
       if (!isStaff(user.global_role)) return NextResponse.json({ error: "Apenas a equipe pode criar molduras." }, { status: 403 });
       const frame = await one<{ id: string }>(
-        `INSERT INTO frames (slug,name,category,description,css_class,image_url,is_builtin,created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,false,$7) RETURNING id`,
+        `INSERT INTO frames (slug,name,category,description,css_class,image_url,is_builtin,created_by,access)
+         VALUES ($1,$2,$3,$4,$5,$6,false,$7,'free') RETURNING id`,
         [data.slug, cleanText(data.name, 60), data.category, cleanText(data.description || "", 300), data.cssClass || null, data.imageUrl || null, user.id]
       );
-      if (frame) {
-        await query(
-          `INSERT INTO user_frames (user_id, frame_id)
-           SELECT u.id, $1 FROM users u
-           ON CONFLICT DO NOTHING`,
-          [frame.id]
-        );
-      }
       return NextResponse.json({ ok: true, frameId: frame?.id }, { status: 201 });
     }
 
