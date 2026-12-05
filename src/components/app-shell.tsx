@@ -178,7 +178,7 @@ export function AppShell({
 
   return (
     <div className="relative min-h-screen">
-      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#070a14]/88 backdrop-blur-2xl">
+      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#070a14]/[0.88] backdrop-blur-2xl">
         <div className="mx-auto max-w-[1500px] px-4 sm:px-6">
           <div className="flex h-[62px] items-center justify-between gap-3">
             <div className="flex items-center gap-2 sm:gap-6">
@@ -283,7 +283,7 @@ export function AppShell({
         </div>
 
         {menuOpen && (
-          <div className="border-t border-white/[0.06] bg-[#080b16]/98 px-4 pb-4 pt-2 md:hidden">
+          <div className="border-t border-white/[0.06] bg-[#080b16]/[0.98] px-4 pb-4 pt-2 md:hidden">
             {navigation.map((item) => (
               <Link key={item.href} href={item.href} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-mist hover:bg-white/[0.04] hover:text-silver">
                 <item.icon size={16} /> {item.label}
@@ -302,7 +302,7 @@ export function AppShell({
 
       <main className="relative pb-24 md:pb-0">{children}</main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#080b16]/94 pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#080b16]/[0.94] pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl md:hidden">
         <div className="grid grid-cols-5">
           {[
             { href: "/home", icon: Home, label: "Início" },
