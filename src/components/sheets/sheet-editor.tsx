@@ -149,9 +149,10 @@ export function SheetEditor({
         <span className="font-semibold text-mist/80">[ci]</span> para os dois,{" "}
         <span className="font-semibold text-mist/80">[cor:#a78bfa]</span> para colorir e{" "}
         <span className="font-semibold text-mist/80">[img]</span> para inserir uma imagem. A imagem fica à esquerda;
-        use <span className="font-semibold text-mist/80">[c-img]</span> ou{" "}
-        <span className="font-semibold text-mist/80">[c][img]</span> para centralizá-la. Cada linha em branco inicia um
-        novo parágrafo.
+        para centralizar, use <span className="font-semibold text-mist/80">[c][img]</span> na mesma linha,{" "}
+        <span className="font-semibold text-mist/80">[c-img]</span> no lugar de{" "}
+        <span className="font-semibold text-mist/80">[img]</span> ou{" "}
+        <span className="font-semibold text-mist/80">[c-img:URL]</span>. Cada linha em branco inicia um novo parágrafo.
       </p>
 
       <div className="grid gap-3 sm:grid-cols-2">

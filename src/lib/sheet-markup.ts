@@ -47,7 +47,7 @@ const NAMED_COLORS: Record<string, string> = {
   lilas: "#ddd6fe",
 };
 
-const TOKEN_SOURCE = String.raw`\[(ci|c|i|c-img|img(?::([^\]\s]+))?|imag(?::([^\]\s]+))?|cor(?:[:=]\s*([^\]\s]+))?)\]`;
+const TOKEN_SOURCE = String.raw`\[(ci|c|i|c-?img(?::([^\]\s]+))?|img(?::([^\]\s]+))?|imag(?::([^\]\s]+))?|cor(?:[:=]\s*([^\]\s]+))?)\]`;
 
 export type SheetTextPart = {
   type: "text";
@@ -107,7 +107,23 @@ export function parseSheetMarkup(content: string | null | undefined): SheetMarku
   let state: SheetStyleState = { ...EMPTY_STATE };
   let placeholder = 0;
 
-  for (const rawLine of content.replace(/\r\n?/g, "\n").split("\n")) {
+  const rawLines = content.replace(/\r\n?/g, "\n").split("\n");
+  // Um `[c-img]` sozinho vira o botão de enviar imagem apenas quando o
+  // parágrafo não tem outra imagem; se tiver, ele só centraliza essa imagem.
+  const paragraphHasImage = rawLines.map(() => false);
+  let paragraphStart = 0;
+  for (let index = 0; index <= rawLines.length; index += 1) {
+    const boundary = index === rawLines.length || !rawLines[index].trim();
+    if (!boundary) continue;
+    const hasImage = rawLines
+      .slice(paragraphStart, index)
+      .some((line) => /\[(?:img|imag)(?::[^\]\s]+)?\]/i.test(line));
+    for (let line = paragraphStart; line < index; line += 1) paragraphHasImage[line] = hasImage;
+    paragraphStart = index + 1;
+  }
+
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    const rawLine = rawLines[lineIndex];
     if (!rawLine.trim()) {
       lines.push({ align: "left", imageAlign: "left", parts: [], blank: true });
       state = { ...EMPTY_STATE };
@@ -141,13 +157,24 @@ export function parseSheetMarkup(content: string | null | undefined): SheetMarku
         state.italic = true;
         lineAlign = "center";
         lineImageCenter = true;
-      } else if (token === "c-img") {
+      } else if (token.startsWith("c-img") || token.startsWith("cimg")) {
         state.imageCenter = true;
         lineImageCenter = true;
+        const centeredUrl = match[2] || null;
+        if (centeredUrl) {
+          // `[c-img:URL]` insere a imagem já centralizada.
+          const url = isSheetImageUrl(centeredUrl) ? centeredUrl : null;
+          parts.push({ type: "image", url, placeholder: url ? null : placeholder });
+          if (!url) placeholder += 1;
+        } else if (!paragraphHasImage[lineIndex]) {
+          // `[c-img]` sozinho vira o botão de envio da imagem centralizada.
+          parts.push({ type: "image", url: null, placeholder });
+          placeholder += 1;
+        }
       } else if (token.startsWith("cor")) {
-        state.color = normalizeSheetColor(match[4]) ?? "#f5d489";
+        state.color = normalizeSheetColor(match[5]) ?? "#f5d489";
       } else if (token.startsWith("img")) {
-        const rawUrl = match[2] || match[3] || null;
+        const rawUrl = match[3] || match[4] || null;
         const url = rawUrl && isSheetImageUrl(rawUrl) ? rawUrl : null;
         parts.push({ type: "image", url, placeholder: url ? null : placeholder });
         if (!url) placeholder += 1;
@@ -189,9 +216,10 @@ export function sheetFirstLine(content: string | null | undefined): string {
 /** Mantém o botão de imagem correto quando uma imagem é enviada pela prévia. */
 export function replaceSheetImageToken(content: string, placeholderIndex: number, url: string): string {
   let seen = -1;
-  return content.replace(/\[(?:img|imag)\]/gi, (token) => {
+  return content.replace(/\[(?:c-?img|img|imag)\]/gi, (token) => {
     seen += 1;
-    return seen === placeholderIndex ? `[img:${url}]` : token;
+    if (seen !== placeholderIndex) return token;
+    return /^\[c/i.test(token) ? `[c-img:${url}]` : `[img:${url}]`;
   });
 }
 
