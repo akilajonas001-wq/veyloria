@@ -97,7 +97,7 @@ export function SheetEditor({
           </button>
           <ToolbarButton icon={ImagePlus} label="Imagem" onClick={() => insertToken("[img]")} />
           <span className="ml-auto hidden text-[9px] text-mist/45 sm:block">
-            [c] [i] [ci] [cor] [img]
+            [c] [i] [ci] [c-img] [cor] [img]
           </span>
         </div>
 
@@ -144,11 +144,14 @@ export function SheetEditor({
       </div>
 
       <p className="text-[10px] leading-relaxed text-mist/50">
-        Comece a linha com <span className="font-semibold text-mist/80">[c]</span> para centralizar,{" "}
+        Comece a linha com <span className="font-semibold text-mist/80">[c]</span> para centralizar o texto,{" "}
         <span className="font-semibold text-mist/80">[i]</span> para itálico,{" "}
         <span className="font-semibold text-mist/80">[ci]</span> para os dois,{" "}
         <span className="font-semibold text-mist/80">[cor:#a78bfa]</span> para colorir e{" "}
-        <span className="font-semibold text-mist/80">[img]</span> para inserir uma imagem. Cada linha em branco inicia um novo parágrafo.
+        <span className="font-semibold text-mist/80">[img]</span> para inserir uma imagem. A imagem fica à esquerda;
+        use <span className="font-semibold text-mist/80">[c-img]</span> ou{" "}
+        <span className="font-semibold text-mist/80">[c][img]</span> para centralizá-la. Cada linha em branco inicia um
+        novo parágrafo.
       </p>
 
       <div className="grid gap-3 sm:grid-cols-2">

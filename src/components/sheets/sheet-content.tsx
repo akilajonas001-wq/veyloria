@@ -78,7 +78,7 @@ function SheetLine({
               loading="lazy"
               className={cn(
                 "my-2.5 block max-h-52 w-auto max-w-full rounded-xl border border-white/10 object-contain shadow-[0_18px_45px_-25px_rgba(0,0,0,.9)]",
-                line.align === "center" ? "mx-auto" : "mr-auto"
+                line.imageAlign === "center" ? "mx-auto" : "mr-auto"
               )}
             />
           );
@@ -86,14 +86,15 @@ function SheetLine({
 
         if (onAddImage && part.placeholder !== null) {
           return (
-            <button
-              key={index}
-              type="button"
-              onClick={() => onAddImage(part.placeholder as number)}
-              className="my-2 inline-flex items-center gap-2 rounded-xl border border-dashed border-violet-300/35 bg-violet-500/[0.08] px-3 py-2 text-[11px] font-medium text-violet-200 transition hover:border-violet-300/60 hover:bg-violet-500/15"
-            >
-              <ImagePlus size={13} /> Adicionar imagem
-            </button>
+            <span key={index} className={cn("my-2 block", line.imageAlign === "center" && "text-center")}>
+              <button
+                type="button"
+                onClick={() => onAddImage(part.placeholder as number)}
+                className="inline-flex items-center gap-2 rounded-xl border border-dashed border-violet-300/35 bg-violet-500/[0.08] px-3 py-2 text-[11px] font-medium text-violet-200 transition hover:border-violet-300/60 hover:bg-violet-500/15"
+              >
+                <ImagePlus size={13} /> Adicionar imagem
+              </button>
+            </span>
           );
         }
 

@@ -47,7 +47,7 @@ const NAMED_COLORS: Record<string, string> = {
   lilas: "#ddd6fe",
 };
 
-const TOKEN_SOURCE = String.raw`\[(ci|c|i|img(?::([^\]\s]+))?|cor(?:[:=]\s*([^\]\s]+))?)\]`;
+const TOKEN_SOURCE = String.raw`\[(ci|c|i|c-img|img(?::([^\]\s]+))?|imag(?::([^\]\s]+))?|cor(?:[:=]\s*([^\]\s]+))?)\]`;
 
 export type SheetTextPart = {
   type: "text";
@@ -67,6 +67,8 @@ export type SheetPart = SheetTextPart | SheetImagePart;
 
 export type SheetMarkupLine = {
   align: "left" | "center";
+  /** Alinhamento das imagens da linha; não herda o `[c]` do texto. */
+  imageAlign: "left" | "center";
   parts: SheetPart[];
   blank: boolean;
 };
@@ -75,9 +77,11 @@ type SheetStyleState = {
   center: boolean;
   italic: boolean;
   color: string | null;
+  /** `[c-img]` centraliza as imagens até a próxima linha em branco. */
+  imageCenter: boolean;
 };
 
-const EMPTY_STATE: SheetStyleState = { center: false, italic: false, color: null };
+const EMPTY_STATE: SheetStyleState = { center: false, italic: false, color: null, imageCenter: false };
 
 export function normalizeSheetColor(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -105,7 +109,7 @@ export function parseSheetMarkup(content: string | null | undefined): SheetMarku
 
   for (const rawLine of content.replace(/\r\n?/g, "\n").split("\n")) {
     if (!rawLine.trim()) {
-      lines.push({ align: "left", parts: [], blank: true });
+      lines.push({ align: "left", imageAlign: "left", parts: [], blank: true });
       state = { ...EMPTY_STATE };
       continue;
     }
@@ -113,6 +117,7 @@ export function parseSheetMarkup(content: string | null | undefined): SheetMarku
     const parts: SheetPart[] = [];
     const matcher = new RegExp(TOKEN_SOURCE, "gi");
     let lineAlign: "left" | "center" = state.center ? "center" : "left";
+    let lineImageCenter = state.imageCenter;
     let cursor = 0;
     let match: RegExpExecArray | null;
 
@@ -126,16 +131,24 @@ export function parseSheetMarkup(content: string | null | undefined): SheetMarku
       if (token === "c") {
         state.center = true;
         lineAlign = "center";
+        // `[c][img]` na mesma linha centraliza a imagem; o `[c]` sozinho não
+        // deve centralizar imagens das linhas seguintes.
+        lineImageCenter = true;
       } else if (token === "i") {
         state.italic = true;
       } else if (token === "ci") {
         state.center = true;
         state.italic = true;
         lineAlign = "center";
+        lineImageCenter = true;
+      } else if (token === "c-img") {
+        state.imageCenter = true;
+        lineImageCenter = true;
       } else if (token.startsWith("cor")) {
-        state.color = normalizeSheetColor(match[3]) ?? "#f5d489";
+        state.color = normalizeSheetColor(match[4]) ?? "#f5d489";
       } else if (token.startsWith("img")) {
-        const url = match[2] && isSheetImageUrl(match[2]) ? match[2] : null;
+        const rawUrl = match[2] || match[3] || null;
+        const url = rawUrl && isSheetImageUrl(rawUrl) ? rawUrl : null;
         parts.push({ type: "image", url, placeholder: url ? null : placeholder });
         if (!url) placeholder += 1;
       }
@@ -148,7 +161,12 @@ export function parseSheetMarkup(content: string | null | undefined): SheetMarku
       parts.push({ type: "text", text: rest, italic: state.italic, color: state.color });
     }
 
-    lines.push({ align: lineAlign, parts, blank: parts.length === 0 });
+    lines.push({
+      align: lineAlign,
+      imageAlign: lineImageCenter ? "center" : "left",
+      parts,
+      blank: parts.length === 0,
+    });
   }
 
   return lines;
@@ -171,7 +189,7 @@ export function sheetFirstLine(content: string | null | undefined): string {
 /** Mantém o botão de imagem correto quando uma imagem é enviada pela prévia. */
 export function replaceSheetImageToken(content: string, placeholderIndex: number, url: string): string {
   let seen = -1;
-  return content.replace(/\[img\]/gi, (token) => {
+  return content.replace(/\[(?:img|imag)\]/gi, (token) => {
     seen += 1;
     return seen === placeholderIndex ? `[img:${url}]` : token;
   });
