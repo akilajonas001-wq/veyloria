@@ -227,10 +227,13 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           room_name: string | null;
           is_default: boolean;
           data: Record<string, string>;
+          content: string;
           image_url: string | null;
+          background_url: string | null;
           updated_at: string;
         }>(
-          `SELECT s.id, s.name, s.room_id, r.name AS room_name, s.is_default, s.data, s.image_url, s.updated_at
+          `SELECT s.id, s.name, s.room_id, r.name AS room_name, s.is_default, s.data, s.content,
+                  s.image_url, s.background_url, s.updated_at
              FROM rpg_sheets s
              LEFT JOIN rooms r ON r.id = s.room_id
             WHERE s.user_id = $1 AND s.deleted_at IS NULL

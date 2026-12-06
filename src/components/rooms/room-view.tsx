@@ -51,7 +51,10 @@ import { Button, IconButton } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ReportDialog } from "@/components/report-dialog";
 import { UserPicker, type PickUser } from "@/components/messages/user-picker";
+import { SheetDocument } from "@/components/sheets/sheet-document";
+import { SheetEditor } from "@/components/sheets/sheet-editor";
 import { apiFetch, deleteJson, patchJson, postJson, uploadImage } from "@/lib/client";
+import { legacySheetContent, sheetFirstLine, stripSheetMarkup } from "@/lib/sheet-markup";
 import { cn, formatDateTime, formatTime, getPresenceLabel, timeAgo } from "@/lib/utils";
 import type { RoomRole, StyledTitle as TitleType } from "@/types";
 
@@ -167,7 +170,9 @@ export type RoomSheetInfo = {
   name: string;
   is_default: boolean;
   data: Record<string, string>;
+  content: string;
   image_url: string | null;
+  background_url: string | null;
   updated_at: string;
   username: string;
   avatar_url: string | null;
@@ -198,20 +203,6 @@ type ConfirmState =
   | { kind: "transfer"; member: RoomMemberInfo }
   | null;
 
-const SHEET_FIELDS: { key: string; label: string; multiline?: boolean; placeholder: string }[] = [
-  { key: "character_name", label: "Nome do personagem", placeholder: "Quem habita esta ficha?" },
-  { key: "race", label: "Raça / Origem", placeholder: "Humano, elfo, algo antigo..." },
-  { key: "class", label: "Classe / Ofício", placeholder: "Maga, ladino, guardião..." },
-  { key: "age", label: "Idade", placeholder: "Ex.: 127 anos" },
-  { key: "appearance", label: "Aparência", placeholder: "Olhos, marcas, vestes...", multiline: true },
-  { key: "personality", label: "Personalidade", placeholder: "Como age e o que teme...", multiline: true },
-  { key: "history", label: "História", placeholder: "De onde vem, o que viveu...", multiline: true },
-  { key: "abilities", label: "Habilidades", placeholder: "Dons, magias, talentos...", multiline: true },
-  { key: "equipment", label: "Equipamentos", placeholder: "Armas, relíquias, itens...", multiline: true },
-  { key: "notes", label: "Anotações", placeholder: "Segredos, ganchos, objetivos...", multiline: true },
-];
-const EMPTY_SHEET = Object.fromEntries(SHEET_FIELDS.map((field) => [field.key, ""])) as Record<string, string>;
-
 function mergeMessages(current: RoomMessageInfo[], incoming: RoomMessageInfo[]) {
   const map = new Map<string, RoomMessageInfo>();
   for (const message of current) map.set(message.id, message);
@@ -237,8 +228,8 @@ function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-function sheetCharacterName(sheet: Pick<RoomSheetInfo, "data" | "name" | "rpg_name" | "username">) {
-  return sheet.data?.character_name?.trim() || sheet.name || sheet.rpg_name || sheet.username;
+function sheetCharacterName(sheet: Pick<RoomSheetInfo, "data" | "name" | "rpg_name" | "username" | "content">) {
+  return sheetFirstLine(sheet.content) || sheet.data?.character_name?.trim() || sheet.name || sheet.rpg_name || sheet.username;
 }
 
 function matchRange(text: string, term: string): [number, number] | null {
@@ -383,7 +374,9 @@ export function RoomView({
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
   const [editingSheet, setEditingSheet] = useState<RoomSheetInfo | null>(null);
   const [sheetName, setSheetName] = useState("");
-  const [sheetData, setSheetData] = useState<Record<string, string>>(EMPTY_SHEET);
+  const [sheetContent, setSheetContent] = useState("");
+  const [sheetImage, setSheetImage] = useState<string | null>(null);
+  const [sheetBackground, setSheetBackground] = useState<string | null>(null);
   const [sheetBusy, setSheetBusy] = useState(false);
   const [sheetPublic, setSheetPublic] = useState(false);
   const [sheetSearch, setSheetSearch] = useState("");
@@ -432,7 +425,15 @@ export function RoomView({
     for (const sheet of sheets) {
       const character = sheetCharacterName(sheet);
       const haystack = normalizeSearch(
-        [sheet.username, sheet.rpg_name ?? "", sheet.name, character, sheet.data?.race ?? "", sheet.data?.class ?? ""].join(" ")
+        [
+          sheet.username,
+          sheet.rpg_name ?? "",
+          sheet.name,
+          character,
+          sheet.data?.race ?? "",
+          sheet.data?.class ?? "",
+          stripSheetMarkup(sheet.content),
+        ].join(" ")
       );
       if (sheetSearchTerm && !haystack.includes(sheetSearchTerm)) continue;
       const group = byMember.get(sheet.user_id) ?? {
@@ -980,8 +981,11 @@ export function RoomView({
 
   function openCreateSheet() {
     setEditingSheet(null);
+    const character = selfMember?.rpg_name?.trim() || selfMember?.username || "";
     setSheetName(selfMember?.rpg_name ? `Ficha de ${selfMember.rpg_name}` : "Minha ficha");
-    setSheetData({ ...EMPTY_SHEET });
+    setSheetContent(character ? `[c]${character}` : "");
+    setSheetImage(null);
+    setSheetBackground(null);
     setSheetPublic(false);
     setSheetModalOpen(true);
   }
@@ -990,7 +994,9 @@ export function RoomView({
     setSheetDetail(null);
     setEditingSheet(sheet);
     setSheetName(sheet.name);
-    setSheetData({ ...EMPTY_SHEET, ...(sheet.data ?? {}) });
+    setSheetContent(sheet.content?.trim() ? sheet.content : legacySheetContent(sheet.data));
+    setSheetImage(sheet.image_url);
+    setSheetBackground(sheet.background_url);
     setSheetPublic(!sheet.room_id);
     setSheetModalOpen(true);
   }
@@ -1009,7 +1015,9 @@ export function RoomView({
           sheetId: editingSheet.id,
           name: sheetName.trim(),
           roomId: targetRoomId,
-          data: sheetData,
+          content: sheetContent,
+          imageUrl: sheetImage,
+          backgroundUrl: sheetBackground,
         });
         toast.success(sheetPublic ? "Ficha pública atualizada." : "Ficha da sala atualizada.");
       } else {
@@ -1017,7 +1025,9 @@ export function RoomView({
           action: "create",
           name: sheetName.trim(),
           roomId: targetRoomId,
-          data: sheetData,
+          content: sheetContent,
+          imageUrl: sheetImage,
+          backgroundUrl: sheetBackground,
           isDefault: false,
         });
         toast.success(sheetPublic ? "Ficha pública criada." : "Ficha criada nesta sala.");
@@ -1048,6 +1058,7 @@ export function RoomView({
       setSheets((current) => current.filter((item) => item.id !== sheet.id));
       setSheetDetail((current) => (current?.id === sheet.id ? null : current));
       setSheetDeleteTarget(null);
+      await loadSheetList();
       toast.success("Ficha excluída.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível excluir a ficha.");
@@ -1600,7 +1611,12 @@ export function RoomView({
                               onClick={() => setSheetDetail(sheet)}
                               className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-white/[0.04]"
                             >
-                              <BookOpenText size={10} className="shrink-0 text-ice/45" />
+                              {sheet.image_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={sheet.image_url} alt="" loading="lazy" className="h-8 w-6 shrink-0 rounded object-cover" />
+                              ) : (
+                                <BookOpenText size={10} className="shrink-0 text-ice/45" />
+                              )}
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-[10px] text-silver/80">
                                   <HighlightMatch text={character} term={sheetSearchTerm} />
@@ -2866,32 +2882,15 @@ export function RoomView({
             <label className="field-label" htmlFor="sheet-name">Nome da ficha</label>
             <input id="sheet-name" value={sheetName} onChange={(event) => setSheetName(event.target.value)} maxLength={60} className="field" />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {SHEET_FIELDS.map((field) => (
-              <div key={field.key} className={field.multiline ? "sm:col-span-2" : ""}>
-                <label className="field-label" htmlFor={`sheet-${field.key}`}>{field.label}</label>
-                {field.multiline ? (
-                  <textarea
-                    id={`sheet-${field.key}`}
-                    value={sheetData[field.key] ?? ""}
-                    onChange={(event) => setSheetData((current) => ({ ...current, [field.key]: event.target.value }))}
-                    placeholder={field.placeholder}
-                    maxLength={3000}
-                    className="field min-h-20 resize-y !text-[12px]"
-                  />
-                ) : (
-                  <input
-                    id={`sheet-${field.key}`}
-                    value={sheetData[field.key] ?? ""}
-                    onChange={(event) => setSheetData((current) => ({ ...current, [field.key]: event.target.value }))}
-                    placeholder={field.placeholder}
-                    maxLength={3000}
-                    className="field !text-[12px]"
-                  />
-                )}
-              </div>
-            ))}
-          </div>
+          <SheetEditor
+            content={sheetContent}
+            onContentChange={setSheetContent}
+            imageUrl={sheetImage}
+            onImageUrlChange={setSheetImage}
+            backgroundUrl={sheetBackground}
+            onBackgroundUrlChange={setSheetBackground}
+            name={sheetName}
+          />
         </div>
       </Modal>
 
@@ -2963,22 +2962,15 @@ export function RoomView({
               </div>
             </div>
 
-            {SHEET_FIELDS.filter((field) => field.key !== "character_name" && sheetDetail.data?.[field.key]?.trim()).length === 0 ? (
-              <p className="rounded-xl border border-dashed border-white/[0.07] px-4 py-6 text-center text-[11px] text-mist/35">
-                Esta ficha ainda não tem campos preenchidos além do nome.
-              </p>
-            ) : (
-              <dl className="grid gap-3 sm:grid-cols-2">
-                {SHEET_FIELDS.filter((field) => field.key !== "character_name" && sheetDetail.data?.[field.key]?.trim()).map((field) => (
-                  <div key={field.key} className={field.multiline ? "sm:col-span-2" : ""}>
-                    <dt className="text-[9px] font-semibold uppercase tracking-[0.16em] text-mist/35">{field.label}</dt>
-                    <dd className="message-body mt-0.5 text-[12px] leading-5 text-mist/75">{sheetDetail.data[field.key]}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+            <SheetDocument
+              name={sheetCharacterName(sheetDetail)}
+              content={sheetDetail.content}
+              data={sheetDetail.data}
+              imageUrl={sheetDetail.image_url}
+              backgroundUrl={sheetDetail.background_url}
+            />
 
-            <p className="text-[9px] text-mist/25">Atualizada em {formatDateTime(sheetDetail.updated_at)}</p>
+            <p className="text-[9px] text-mist/45">Atualizada em {formatDateTime(sheetDetail.updated_at)}</p>
           </div>
         )}
       </Modal>

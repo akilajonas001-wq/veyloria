@@ -5,14 +5,21 @@ import { one, query, transaction } from "@/lib/db";
 import { getMembership } from "@/lib/permissions";
 
 const sheetData = z.record(z.string(), z.string().max(3000)).refine((value) => Object.keys(value).length <= 30, "A ficha possui campos demais.");
+const sheetContent = z.string().max(20000);
+const sheetUpload = z.string().max(500).nullable().optional().refine(
+  (value) => value == null || value.startsWith("/uploads/"),
+  "A imagem precisa ser enviada pelo site."
+);
 
 const schema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create"),
     name: z.string().trim().min(1).max(60),
     roomId: z.string().uuid().nullable().optional(),
-    data: sheetData,
-    imageUrl: z.string().max(500).nullable().optional(),
+    data: sheetData.optional().default({}),
+    content: sheetContent.optional().default(""),
+    imageUrl: sheetUpload,
+    backgroundUrl: sheetUpload,
     isDefault: z.boolean().optional().default(false),
   }),
   z.object({
@@ -21,7 +28,9 @@ const schema = z.discriminatedUnion("action", [
     name: z.string().trim().min(1).max(60).optional(),
     roomId: z.string().uuid().nullable().optional(),
     data: sheetData.optional(),
-    imageUrl: z.string().max(500).nullable().optional(),
+    content: sheetContent.optional(),
+    imageUrl: sheetUpload,
+    backgroundUrl: sheetUpload,
     isDefault: z.boolean().optional(),
   }),
   z.object({ action: z.literal("delete"), sheetId: z.string().uuid() }),
@@ -44,9 +53,18 @@ export async function POST(request: Request) {
       const sheet = await transaction(async (client) => {
         if (makeDefault) await client.query("UPDATE rpg_sheets SET is_default = false WHERE user_id = $1", [user.id]);
         return client.query<{ id: string }>(
-          `INSERT INTO rpg_sheets (user_id,room_id,name,data,image_url,is_default)
-           VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-          [user.id, data.roomId || null, cleanText(data.name, 60), JSON.stringify(data.data), data.imageUrl || null, makeDefault]
+          `INSERT INTO rpg_sheets (user_id,room_id,name,data,content,image_url,background_url,is_default)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+          [
+            user.id,
+            data.roomId || null,
+            cleanText(data.name, 60),
+            JSON.stringify(data.data),
+            cleanText(data.content, 20000),
+            data.imageUrl || null,
+            data.backgroundUrl || null,
+            makeDefault,
+          ]
         );
       });
       return NextResponse.json({ ok: true, sheetId: sheet.rows[0].id }, { status: 201 });
@@ -74,8 +92,8 @@ export async function POST(request: Request) {
 
     if (data.action === "duplicate") {
       const copy = await one<{ id: string }>(
-        `INSERT INTO rpg_sheets (user_id,room_id,name,data,image_url,is_default)
-         SELECT user_id, room_id, name || ' (cópia)', data, image_url, false
+        `INSERT INTO rpg_sheets (user_id,room_id,name,data,content,image_url,background_url,is_default)
+         SELECT user_id, room_id, name || ' (cópia)', data, content, image_url, background_url, false
            FROM rpg_sheets WHERE id = $1 RETURNING id`,
         [data.sheetId]
       );
@@ -102,7 +120,9 @@ export async function POST(request: Request) {
       if (data.name !== undefined) add("name", cleanText(data.name, 60));
       if (data.roomId !== undefined) add("room_id", data.roomId);
       if (data.data !== undefined) add("data", JSON.stringify(data.data));
+      if (data.content !== undefined) add("content", cleanText(data.content, 20000));
       if (data.imageUrl !== undefined) add("image_url", data.imageUrl);
+      if (data.backgroundUrl !== undefined) add("background_url", data.backgroundUrl);
       if (data.isDefault !== undefined) add("is_default", data.isDefault);
       if (!fields.length) return NextResponse.json({ ok: true });
       values.push(data.sheetId);

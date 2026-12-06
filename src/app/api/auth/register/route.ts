@@ -50,10 +50,10 @@ export async function POST(request: Request) {
       );
       const created = result.rows[0];
       await client.query(
-        `INSERT INTO rpg_sheets (user_id, name, is_default, data)
-         VALUES ($1, 'Ficha geral', true, $2)
+        `INSERT INTO rpg_sheets (user_id, name, is_default, data, content)
+         VALUES ($1, 'Ficha geral', true, $2, $3)
          ON CONFLICT DO NOTHING`,
-        [created.id, JSON.stringify({ character_name: data.username, additional: "" })]
+        [created.id, JSON.stringify({ character_name: data.username, additional: "" }), `[c]${data.username}`]
       );
       return created;
     });

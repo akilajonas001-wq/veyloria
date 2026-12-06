@@ -18,13 +18,16 @@ export async function GET(_request: Request, { params }: Params) {
       name: string;
       is_default: boolean;
       data: Record<string, string>;
+      content: string;
       image_url: string | null;
+      background_url: string | null;
       updated_at: string;
       username: string;
       avatar_url: string | null;
       rpg_name: string | null;
     }>(
-      `SELECT s.id, s.user_id, s.room_id, s.name, s.is_default, s.data, s.image_url, s.updated_at,
+      `SELECT s.id, s.user_id, s.room_id, s.name, s.is_default, s.data, s.content,
+              s.image_url, s.background_url, s.updated_at,
               u.username, p.avatar_url, p.rpg_name
          FROM rpg_sheets s
          JOIN users u ON u.id = s.user_id
