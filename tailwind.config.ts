@@ -14,8 +14,8 @@ const config: Config = {
         abyss: "#0a0d1a",
         ink: "#0e1222",
         slate: "#151a2e",
-        mist: "#a9b0cf",
-        silver: "#d7dcf0",
+        mist: "#b8bedb",
+        silver: "#e5e9f7",
         violet: {
           300: "#c4b5fd",
           400: "#a78bfa",

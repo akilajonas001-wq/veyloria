@@ -141,6 +141,12 @@ export function SettingsView({
     setPreferences((current) => ({ ...current, [key]: value }));
   }
 
+  function updateTextScale(value: number) {
+    update("interfaceScale", value);
+    document.documentElement.style.fontSize = `${value}%`;
+    document.documentElement.style.setProperty("--text-scale", String(value / 100));
+  }
+
   async function savePreferences() {
     setSaving(true);
     try {
@@ -401,20 +407,23 @@ export function SettingsView({
                 <Switch checked={preferences.reducedMotion} onChange={(value) => update("reducedMotion", value)} label="Reduzir movimento" description="Desativa animações de fundo, molduras e efeitos de título." />
                 <div className="border-t border-white/[0.05] pt-4">
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="field-label !mb-0" htmlFor="interface-scale">Escala da interface</label>
-                    <span className="text-[10px] text-violet-200/70">{preferences.interfaceScale}%</span>
+                    <label className="field-label !mb-0" htmlFor="interface-scale">Tamanho do texto</label>
+                    <span className="rounded-full border border-violet-300/20 bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-200/80">{preferences.interfaceScale}%</span>
                   </div>
+                  <p className="mb-3 text-[11px] leading-relaxed text-mist/55">
+                    Ajusta o tamanho dos textos em todo o site. O padrão é 108%.
+                  </p>
                   <input
                     id="interface-scale"
                     type="range"
                     min={85}
                     max={120}
-                    step={5}
+                    step={1}
                     value={preferences.interfaceScale}
-                    onChange={(event) => update("interfaceScale", Number(event.target.value))}
+                    onChange={(event) => updateTextScale(Number(event.target.value))}
                     className="w-full accent-violet-500"
                   />
-                  <div className="mt-1 flex justify-between text-[9px] text-mist/25"><span>Compacto</span><span>Padrão</span><span>Ampliado</span></div>
+                  <div className="mt-1 flex justify-between text-[9px] text-mist/45"><span>Menor</span><span>Padrão</span><span>Maior</span></div>
                 </div>
               </section>
 

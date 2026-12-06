@@ -1690,14 +1690,14 @@ export function RoomView({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h1 className="truncate font-display text-sm font-semibold tracking-wide text-silver sm:text-base">{room.name}</h1>
+              <h1 className="break-words font-display text-sm font-semibold leading-snug tracking-wide text-silver sm:truncate sm:text-base">{room.name}</h1>
               <span className={cn("chip !gap-1 !px-1.5 !py-0.5 !text-[7px]", room.is_private ? "text-amber-200/70" : "text-emerald-200/70")}>
                 {room.is_private ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
                 {room.is_private ? "Privada" : room.join_policy === "request" ? "Aprovação" : "Aberta"}
               </span>
               {selfMember?.role && <span className="chip !px-1.5 !py-0.5 !text-[7px] text-violet-200/60">{roleLabel(selfMember.role)}</span>}
             </div>
-            <p className="truncate text-[9px] text-mist/35 sm:text-[10px]">
+            <p className="line-clamp-2 break-words text-[10px] text-mist/50 sm:truncate sm:text-[11px]">
               {members.length} viajante{members.length === 1 ? "" : "s"} · {onlineMembers} online · por #{room.owner_username}
               {room.description ? ` · ${room.description}` : ""}
             </p>
@@ -1936,11 +1936,11 @@ export function RoomView({
                       {isNewDay && (
                         <div className="flex items-center gap-3 py-5">
                           <span className="h-px flex-1 bg-white/[0.05]" />
-                          <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-mist/30">{dayLabel(message.created_at)}</span>
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mist/45">{dayLabel(message.created_at)}</span>
                           <span className="h-px flex-1 bg-white/[0.05]" />
                         </div>
                       )}
-                      <p className="py-1 text-center text-[10px] italic text-mist/30">{message.content}</p>
+                      <p className="py-1 text-center text-[11px] italic text-mist/45">{message.content}</p>
                     </div>
                   );
                 }
@@ -1952,7 +1952,7 @@ export function RoomView({
                     {isNewDay && (
                       <div className="flex items-center gap-3 py-5">
                         <span className="h-px flex-1 bg-white/[0.05]" />
-                        <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-mist/30">{dayLabel(message.created_at)}</span>
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mist/45">{dayLabel(message.created_at)}</span>
                         <span className="h-px flex-1 bg-white/[0.05]" />
                       </div>
                     )}
@@ -1971,21 +1971,21 @@ export function RoomView({
                       <div className="min-w-0 max-w-[88%] sm:max-w-[76%]">
                         {!grouped && (
                           <div className="mb-1 flex flex-wrap items-baseline gap-2">
-                            <Link href={`/profile/${message.username}`} className="text-[11px] font-semibold text-silver/85 hover:text-violet-200">
+                            <Link href={`/profile/${message.username}`} className="text-[12px] font-semibold text-silver hover:text-violet-200">
                               #{message.username}
                             </Link>
                             {member && (
                               <span className={cn(
-                                "text-[8px] uppercase tracking-wider",
-                                member.role === "owner" ? "text-gold/60" : member.role === "admin" ? "text-violet-300/60" : "text-mist/25"
+                                "text-[9px] uppercase tracking-wider",
+                                member.role === "owner" ? "text-gold/75" : member.role === "admin" ? "text-violet-300/75" : "text-mist/45"
                               )}>
                                 {roleLabel(member.role)}
                               </span>
                             )}
-                            <span className="text-[8px] text-mist/25">{formatTime(message.created_at)}</span>
+                            <span className="text-[9px] text-mist/40">{formatTime(message.created_at)}</span>
                             {message.kind !== "text" && (
                               <span className={cn(
-                                "rounded px-1 text-[7px] font-semibold uppercase tracking-wider",
+                                "rounded px-1 text-[8px] font-semibold uppercase tracking-wider",
                                 message.kind === "ic" ? "bg-violet-500/10 text-violet-200/60" : "bg-white/[0.05] text-mist/40"
                               )}>
                                 {kindLabel(message.kind)}
@@ -2002,7 +2002,7 @@ export function RoomView({
                         )}
 
                         {deleted ? (
-                          <div className="inline-block rounded-2xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-2 text-[11px] italic text-mist/30">
+                          <div className="inline-block rounded-2xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-2 text-[12px] italic text-mist/50">
                             Mensagem removida
                           </div>
                         ) : editingId === message.id ? (
@@ -2030,12 +2030,12 @@ export function RoomView({
                         ) : (
                           <div
                             className={cn(
-                              "rounded-2xl border px-3.5 py-2 text-[13px] leading-relaxed",
+                              "rounded-2xl border px-3.5 py-2 text-[14px] leading-relaxed",
                               message.kind === "ic"
-                                ? "border-violet-300/20 bg-gradient-to-br from-violet-500/[0.12] to-indigo-500/[0.06] font-accent italic text-silver"
+                                ? "border-violet-300/20 bg-gradient-to-br from-violet-500/[0.12] to-indigo-500/[0.06] font-accent text-[15px] italic text-silver"
                                 : message.kind === "ooc"
-                                  ? "border-white/[0.05] bg-black/20 font-mono text-[12px] text-mist/65"
-                                  : "border-white/[0.06] bg-white/[0.04] text-mist/85",
+                                  ? "border-white/[0.05] bg-black/20 font-mono text-[13px] text-mist/85"
+                                  : "border-white/[0.06] bg-white/[0.045] text-silver/90",
                               grouped ? "rounded-tl-md" : "",
                               message.is_highlighted && "ring-1 ring-gold/30 shadow-[0_0_24px_-12px_rgba(212,175,55,.5)]"
                             )}
@@ -2059,7 +2059,7 @@ export function RoomView({
                         )}
 
                         {!deleted && editingId !== message.id && (
-                          <div className="mt-0.5 flex items-center gap-1 text-[8px] text-mist/25 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+                          <div className="mt-0.5 flex items-center gap-1 text-[9px] text-mist/40 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
                             {message.edited_at && <span className="mr-0.5">editada</span>}
                             {own && (
                               <button

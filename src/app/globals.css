@@ -9,8 +9,8 @@
   --surface: #11162a;
   --line: rgba(196, 181, 253, 0.13);
   --line-strong: rgba(196, 181, 253, 0.25);
-  --mist: #a9b0cf;
-  --silver: #d7dcf0;
+  --mist: #b8bedb;
+  --silver: #e5e9f7;
   --violet: #8b5cf6;
   --violet-soft: #c4b5fd;
   --gold: #d8b56a;
@@ -24,6 +24,8 @@
 html {
   color-scheme: dark;
   scroll-behavior: smooth;
+  /* Leitura confortável por padrão; o usuário ajusta em Configurações › Aparência. */
+  font-size: 108%;
 }
 
 body {
@@ -132,11 +134,11 @@ input[type="color"]::-webkit-color-swatch {
   }
 
   .field {
-    @apply w-full rounded-xl border border-white/10 bg-[#080b16]/85 px-4 py-3 text-sm text-silver placeholder:text-mist/40 transition focus:border-violet-400/55 focus:bg-[#0a0e1c] focus:outline-none focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply w-full rounded-xl border border-white/10 bg-[#080b16]/85 px-4 py-3 text-sm text-silver placeholder:text-mist/55 transition focus:border-violet-400/55 focus:bg-[#0a0e1c] focus:outline-none focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .field-label {
-    @apply mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/75;
+    @apply mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/85;
   }
 
   .btn {
@@ -172,7 +174,7 @@ input[type="color"]::-webkit-color-swatch {
   }
 
   .muted {
-    @apply text-mist/65;
+    @apply text-mist/80;
   }
 
   .link {
@@ -671,4 +673,85 @@ html[data-reduced-motion="true"] *::after {
 
 @media (max-width: 640px) {
   body::after { opacity: 0.2; }
+}
+
+/* ——— Legibilidade ——— */
+/* Piso de contraste para textos secundários: mantém a hierarquia, mas evita
+   que legendas, horários e metadados desapareçam sobre o fundo escuro. */
+.text-mist\/20,
+.text-mist\/25 {
+  color: color-mix(in srgb, var(--mist) 52%, transparent);
+}
+.text-mist\/30,
+.text-mist\/35 {
+  color: color-mix(in srgb, var(--mist) 64%, transparent);
+}
+.text-mist\/40,
+.text-mist\/45 {
+  color: color-mix(in srgb, var(--mist) 74%, transparent);
+}
+.text-mist\/50,
+.text-mist\/55 {
+  color: color-mix(in srgb, var(--mist) 82%, transparent);
+}
+.text-mist\/60,
+.text-mist\/65 {
+  color: color-mix(in srgb, var(--mist) 89%, transparent);
+}
+.text-mist\/70,
+.text-mist\/75 {
+  color: color-mix(in srgb, var(--mist) 94%, transparent);
+}
+.text-silver\/70,
+.text-silver\/80 {
+  color: color-mix(in srgb, var(--silver) 90%, transparent);
+}
+.text-silver\/85,
+.text-silver\/90 {
+  color: color-mix(in srgb, var(--silver) 96%, transparent);
+}
+
+.placeholder\:text-mist\/30::placeholder,
+.placeholder\:text-mist\/35::placeholder,
+.placeholder\:text-mist\/40::placeholder {
+  color: color-mix(in srgb, var(--mist) 58%, transparent);
+}
+
+/* ——— Tamanho do texto ——— */
+/* A escala da interface também alcança os tamanhos definidos em px, que não
+   acompanham o font-size do <html>. Assim o ajuste vale para todo o site. */
+:root {
+  --text-scale: 1.08;
+}
+
+.text-\[7px\] { font-size: calc(7px * var(--text-scale)); }
+.text-\[8px\] { font-size: calc(8px * var(--text-scale)); }
+.text-\[9px\] { font-size: calc(9px * var(--text-scale)); }
+.text-\[10px\] { font-size: calc(10px * var(--text-scale)); }
+.text-\[11px\] { font-size: calc(11px * var(--text-scale)); }
+.text-\[12px\] { font-size: calc(12px * var(--text-scale)); }
+.text-\[13px\] { font-size: calc(13px * var(--text-scale)); }
+.text-\[14px\] { font-size: calc(14px * var(--text-scale)); }
+.text-\[15px\] { font-size: calc(15px * var(--text-scale)); }
+.text-\[21px\] { font-size: calc(21px * var(--text-scale)); }
+.text-\[52px\] { font-size: calc(52px * var(--text-scale)); }
+.text-\[76px\] { font-size: calc(76px * var(--text-scale)); }
+.text-\[96px\] { font-size: calc(96px * var(--text-scale)); }
+
+.\!text-\[7px\] { font-size: calc(7px * var(--text-scale)) !important; }
+.\!text-\[8px\] { font-size: calc(8px * var(--text-scale)) !important; }
+.\!text-\[9px\] { font-size: calc(9px * var(--text-scale)) !important; }
+.\!text-\[10px\] { font-size: calc(10px * var(--text-scale)) !important; }
+.\!text-\[11px\] { font-size: calc(11px * var(--text-scale)) !important; }
+.\!text-\[12px\] { font-size: calc(12px * var(--text-scale)) !important; }
+.\!text-\[13px\] { font-size: calc(13px * var(--text-scale)) !important; }
+
+@media (min-width: 640px) {
+  .sm\:text-\[11px\] { font-size: calc(11px * var(--text-scale)); }
+  .sm\:text-\[13px\] { font-size: calc(13px * var(--text-scale)); }
+  .sm\:text-\[76px\] { font-size: calc(76px * var(--text-scale)); }
+}
+
+@media (min-width: 1024px) {
+  .lg\:text-\[96px\] { font-size: calc(96px * var(--text-scale)); }
 }

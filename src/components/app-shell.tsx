@@ -89,6 +89,7 @@ export function AppShell({
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(user.reduced_motion);
     document.documentElement.style.fontSize = `${user.interface_scale}%`;
+    document.documentElement.style.setProperty("--text-scale", String(user.interface_scale / 100));
   }, [user.reduced_motion, user.interface_scale]);
 
   useEffect(() => {

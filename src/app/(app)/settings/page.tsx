@@ -81,7 +81,7 @@ export default async function SettingsPage() {
     notifyRooms: Boolean(settings?.notify_rooms ?? true),
     notifyTitlesFrames: Boolean(settings?.notify_titles_frames ?? true),
     reducedMotion: Boolean(settings?.reduced_motion ?? false),
-    interfaceScale: Number(settings?.interface_scale ?? 100),
+    interfaceScale: Number(settings?.interface_scale ?? 108),
     profileSectionOrder: Array.isArray(settings?.profile_section_order)
       ? settings.profile_section_order
       : ["about", "sheets", "friends", "comments"],
