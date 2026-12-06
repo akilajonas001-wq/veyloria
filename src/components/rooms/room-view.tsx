@@ -53,6 +53,7 @@ import { ReportDialog } from "@/components/report-dialog";
 import { UserPicker, type PickUser } from "@/components/messages/user-picker";
 import { SheetDocument } from "@/components/sheets/sheet-document";
 import { SheetEditor } from "@/components/sheets/sheet-editor";
+import { SheetPortrait } from "@/components/sheets/sheet-portrait";
 import { apiFetch, deleteJson, patchJson, postJson, uploadImage } from "@/lib/client";
 import { legacySheetContent, sheetFirstLine, stripSheetMarkup } from "@/lib/sheet-markup";
 import { cn, formatDateTime, formatTime, getPresenceLabel, timeAgo } from "@/lib/utils";
@@ -2889,7 +2890,6 @@ export function RoomView({
             onImageUrlChange={setSheetImage}
             backgroundUrl={sheetBackground}
             onBackgroundUrlChange={setSheetBackground}
-            name={sheetName}
           />
         </div>
       </Modal>
@@ -2897,6 +2897,11 @@ export function RoomView({
       <Modal
         open={Boolean(sheetDetail)}
         onClose={() => setSheetDetail(null)}
+        leading={
+          sheetDetail ? (
+            <SheetPortrait src={sheetDetail.image_url} name={sheetCharacterName(sheetDetail)} />
+          ) : null
+        }
         title={sheetDetail ? sheetCharacterName(sheetDetail) : "Ficha"}
         description={sheetDetail
           ? `Ficha de #${sheetDetail.username}${sheetDetail.name !== sheetCharacterName(sheetDetail) ? ` · ${sheetDetail.name}` : ""}`
@@ -2963,10 +2968,8 @@ export function RoomView({
             </div>
 
             <SheetDocument
-              name={sheetCharacterName(sheetDetail)}
               content={sheetDetail.content}
               data={sheetDetail.data}
-              imageUrl={sheetDetail.image_url}
               backgroundUrl={sheetDetail.background_url}
             />
 

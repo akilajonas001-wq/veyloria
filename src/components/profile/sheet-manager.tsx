@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SheetDocument } from "@/components/sheets/sheet-document";
 import { SheetEditor } from "@/components/sheets/sheet-editor";
+import { SheetPortrait } from "@/components/sheets/sheet-portrait";
 import { postJson } from "@/lib/client";
 import { legacySheetContent, sheetFirstLine } from "@/lib/sheet-markup";
 import { cn, formatDateTime } from "@/lib/utils";
@@ -265,7 +266,6 @@ export function SheetManager({
             onImageUrlChange={setImageUrl}
             backgroundUrl={backgroundUrl}
             onBackgroundUrlChange={setBackgroundUrl}
-            name={name}
           />
         </div>
       </Modal>
@@ -273,6 +273,9 @@ export function SheetManager({
       <Modal
         open={Boolean(viewing)}
         onClose={() => setViewing(null)}
+        leading={
+          viewing ? <SheetPortrait src={viewing.image_url} name={sheetCharacterName(viewing)} /> : null
+        }
         title={viewing ? sheetCharacterName(viewing) : "Ficha"}
         description={viewing ? `${viewing.name}${viewing.room_name ? ` · ${viewing.room_name}` : " · Todas as salas"}` : ""}
         size="xl"
@@ -306,10 +309,8 @@ export function SheetManager({
       >
         {viewing && (
           <SheetDocument
-            name={sheetCharacterName(viewing)}
             content={viewing.content}
             data={viewing.data}
-            imageUrl={viewing.image_url}
             backgroundUrl={viewing.background_url}
             emptyLabel="Esta ficha ainda não tem anotações."
           />

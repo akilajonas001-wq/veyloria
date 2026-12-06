@@ -15,7 +15,6 @@ export function SheetEditor({
   onImageUrlChange,
   backgroundUrl,
   onBackgroundUrlChange,
-  name,
 }: {
   content: string;
   onContentChange: (value: string) => void;
@@ -23,7 +22,6 @@ export function SheetEditor({
   onImageUrlChange: (value: string | null) => void;
   backgroundUrl: string | null;
   onBackgroundUrlChange: (value: string | null) => void;
-  name?: string;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const placeholderInputRef = useRef<HTMLInputElement>(null);
@@ -175,9 +173,7 @@ export function SheetEditor({
           <span className="text-[9px] text-mist/40">É assim que a ficha será exibida.</span>
         </div>
         <SheetDocument
-          name={name}
           content={content}
-          imageUrl={imageUrl}
           backgroundUrl={backgroundUrl}
           onAddImage={startPlaceholderUpload}
           emptyLabel="As anotações aparecerão aqui."

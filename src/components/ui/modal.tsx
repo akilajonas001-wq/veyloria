@@ -13,6 +13,7 @@ export function Modal({
   onClose,
   title,
   description,
+  leading,
   children,
   footer,
   className,
@@ -22,6 +23,8 @@ export function Modal({
   onClose: () => void;
   title?: React.ReactNode;
   description?: React.ReactNode;
+  /** Elemento curto exibido à esquerda do título, como um retrato. */
+  leading?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
@@ -74,11 +77,14 @@ export function Modal({
         )}
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-violet-500/[0.08] to-transparent" />
-        {(title || description) && (
+        {(title || description || leading) && (
           <div className="relative flex items-start justify-between gap-4 border-b border-white/[0.07] px-5 py-4 sm:px-6">
-            <div>
-              {title && <h2 className="font-display text-lg font-semibold tracking-wide text-silver">{title}</h2>}
-              {description && <p className="mt-1 text-xs leading-relaxed text-mist/70">{description}</p>}
+            <div className="flex min-w-0 items-center gap-3">
+              {leading}
+              <div className="min-w-0">
+                {title && <h2 className="font-display text-lg font-semibold tracking-wide text-silver">{title}</h2>}
+                {description && <p className="mt-1 text-xs leading-relaxed text-mist/70">{description}</p>}
+              </div>
             </div>
             <button
               onClick={onClose}
