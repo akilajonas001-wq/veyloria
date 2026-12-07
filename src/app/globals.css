@@ -9,8 +9,8 @@
   --surface: #11162a;
   --line: rgba(196, 181, 253, 0.13);
   --line-strong: rgba(196, 181, 253, 0.25);
-  --mist: #c9cfe6;
-  --silver: #f1f4fd;
+  --mist: #d6dced;
+  --silver: #fbfcff;
   --violet: #8b5cf6;
   --violet-soft: #c4b5fd;
   --gold: #d8b56a;
@@ -25,7 +25,7 @@ html {
   color-scheme: dark;
   scroll-behavior: smooth;
   /* Leitura confortável por padrão; o usuário ajusta em Configurações › Aparência. */
-  font-size: 108%;
+  font-size: 110%;
 }
 
 body {
@@ -34,7 +34,11 @@ body {
   color: var(--silver);
   font-family: var(--font-manrope), sans-serif;
   min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
+  /* Texto claro sobre fundo escuro fica fino e "lavado" com antialiased.
+     O padrão do sistema mantém os traços mais firmes e legíveis. */
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  font-weight: 500;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
 }
@@ -134,7 +138,7 @@ input[type="color"]::-webkit-color-swatch {
   }
 
   .field {
-    @apply w-full rounded-xl border border-white/10 bg-[#080b16]/85 px-4 py-3 text-sm text-silver placeholder:text-mist/55 transition focus:border-violet-400/55 focus:bg-[#0a0e1c] focus:outline-none focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply w-full rounded-xl border border-white/15 bg-[#0b1020]/95 px-4 py-3 text-[15px] font-medium text-white placeholder:text-mist/80 transition focus:border-violet-400/70 focus:bg-[#0d1326] focus:outline-none focus:ring-4 focus:ring-violet-500/15 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .field-label {
@@ -634,13 +638,8 @@ input[type="color"]::-webkit-color-swatch {
   background-size: cover;
   background-position: center;
 }
-.chat-bg::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: rgba(5, 7, 15, var(--overlay, 0.55));
-  pointer-events: none;
-}
+/* Sem camada escura sobre as mensagens: o fundo de sub-sala já recebe o
+   próprio gradiente no style inline, e o texto precisa ficar em brilho total. */
 
 .typing-dot {
   animation: typing 1.2s infinite ease-in-out;

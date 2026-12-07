@@ -1373,7 +1373,7 @@ export function RoomView({
           <AlertTriangle size={11} /> Advertências
         </h4>
         {moderation.warnings.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">Nenhuma advertência registrada.</p>
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/70">Nenhuma advertência registrada.</p>
         ) : (
           <div className="space-y-1.5">
             {moderation.warnings.slice(0, 10).map((warning) => (
@@ -1394,7 +1394,7 @@ export function RoomView({
                     </button>
                   )}
                 </div>
-                <p className="mt-1 text-[11px] text-mist/55">
+                <p className="mt-1 text-[11px] text-mist/70">
                   por #{warning.admin_username} · {formatDateTime(warning.created_at)}
                   {warning.revoked_at ? " · revogada" : ""}
                 </p>
@@ -1409,7 +1409,7 @@ export function RoomView({
           <VolumeX size={11} /> Silenciados
         </h4>
         {moderation.mutes.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">Ninguém está silenciado.</p>
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/70">Ninguém está silenciado.</p>
         ) : (
           <div className="space-y-1.5">
             {moderation.mutes.map((mute) => (
@@ -1435,14 +1435,14 @@ export function RoomView({
           <Ban size={11} /> Banidos
         </h4>
         {moderation.bans.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">Nenhum banimento ativo.</p>
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/70">Nenhum banimento ativo.</p>
         ) : (
           <div className="space-y-1.5">
             {moderation.bans.map((ban) => (
               <div key={ban.id} className="flex items-center gap-2 rounded-xl border border-rose-300/10 bg-rose-500/[0.03] p-2.5">
                 <div className="min-w-0 flex-1">
                   <Link href={`/profile/${ban.target_username}`} className="block truncate text-[11px] font-semibold text-silver/90">#{ban.target_username}</Link>
-                  <p className="truncate text-[11px] text-mist/55">{ban.reason} · {ban.expires_at ? `até ${formatDateTime(ban.expires_at)}` : "permanente"}</p>
+                  <p className="truncate text-[11px] text-mist/70">{ban.reason} · {ban.expires_at ? `até ${formatDateTime(ban.expires_at)}` : "permanente"}</p>
                 </div>
                 {isOwner && (
                   <button
@@ -1469,10 +1469,10 @@ export function RoomView({
               <span className="min-w-0 flex-1 truncate">
                 {log.target_username ? `#${log.target_username}` : "—"} · #{log.actor_username ?? "sistema"}
               </span>
-              <span className="shrink-0 text-mist/50">{timeAgo(log.created_at)}</span>
+              <span className="shrink-0 text-mist/65">{timeAgo(log.created_at)}</span>
             </p>
           ))}
-          {moderation.logs.length === 0 && <p className="text-[11px] text-mist/50">Nenhuma ação registrada.</p>}
+          {moderation.logs.length === 0 && <p className="text-[11px] text-mist/65">Nenhuma ação registrada.</p>}
         </div>
       </section>
     </div>
@@ -1483,8 +1483,8 @@ export function RoomView({
       <div className="border-b border-white/[0.06] px-3 pt-3">
         <div className="mb-2 flex items-center justify-between">
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/70">A sala</h3>
-            <p className="mt-0.5 text-[11px] text-mist/55">
+            <h3 className="text-[12px] font-semibold uppercase tracking-[0.16em] text-mist/85">A sala</h3>
+            <p className="mt-0.5 text-[12px] text-mist/75">
               {members.length} membro{members.length === 1 ? "" : "s"} · {onlineMembers} online
             </p>
           </div>
@@ -1504,7 +1504,7 @@ export function RoomView({
               key={key}
               onClick={() => { setPanelTab(key); if (overlay) setPanelOpen(true); }}
               className={cn(
-                "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium transition",
+                "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[12px] font-medium transition",
                 panelTab === key ? "bg-violet-500/15 text-violet-100" : "text-mist/65 hover:text-silver"
               )}
             >
@@ -1526,13 +1526,13 @@ export function RoomView({
             </button>
 
             <div className="relative">
-              <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mist/55" />
+              <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mist/70" />
               <input
                 value={sheetSearch}
                 onChange={(event) => setSheetSearch(event.target.value)}
                 placeholder="Buscar membro ou personagem..."
                 aria-label="Buscar fichas da sala"
-                className="w-full rounded-lg border border-white/[0.09] bg-white/[0.05] py-1.5 pl-7 pr-7 text-[11px] text-silver placeholder:text-mist/55 transition focus:border-violet-300/25 focus:bg-white/[0.07] focus:outline-none"
+                className="w-full rounded-lg border border-white/[0.09] bg-white/[0.05] py-1.5 pl-7 pr-7 text-[11px] text-silver placeholder:text-mist/70 transition focus:border-violet-300/25 focus:bg-white/[0.07] focus:outline-none"
               />
               {sheetSearch && (
                 <button
@@ -1546,18 +1546,18 @@ export function RoomView({
             </div>
 
             {sheets.length > 0 && (
-              <p className="px-0.5 text-[11px] uppercase tracking-[0.14em] text-mist/55">
+              <p className="px-0.5 text-[11px] uppercase tracking-[0.14em] text-mist/70">
                 {sheetGroups.length} {sheetGroups.length === 1 ? "membro" : "membros"} · {visibleSheetCount} {visibleSheetCount === 1 ? "ficha" : "fichas"}
               </p>
             )}
 
             {sheets.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-white/[0.09] px-3 py-6 text-center text-[11px] leading-relaxed text-mist/55">
+              <p className="rounded-xl border border-dashed border-white/[0.09] px-3 py-6 text-center text-[11px] leading-relaxed text-mist/70">
                 Nenhuma ficha visível ainda. Crie a sua para registrar seu personagem.
               </p>
             ) : sheetGroups.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/[0.07] px-3 py-6 text-center">
-                <SearchX size={16} className="mx-auto text-mist/55" />
+                <SearchX size={16} className="mx-auto text-mist/70" />
                 <p className="mt-1.5 text-[11px] leading-relaxed text-mist/65">Nenhuma ficha encontrada para “{sheetSearch.trim()}”.</p>
                 <button onClick={() => setSheetSearch("")} className="mt-2 text-[11px] font-medium text-violet-300/80 transition hover:text-violet-200">
                   Limpar busca
@@ -1622,7 +1622,7 @@ export function RoomView({
                                 <span className="block truncate text-[11px] text-silver/90">
                                   <HighlightMatch text={character} term={sheetSearchTerm} />
                                 </span>
-                                <span className="block truncate text-[11px] text-mist/55">
+                                <span className="block truncate text-[11px] text-mist/70">
                                   {sheet.name !== character ? `${sheet.name} · ` : ""}
                                   {sheet.room_id ? "nesta sala" : "todas as salas"} · {timeAgo(sheet.updated_at)}
                                 </span>
@@ -1707,14 +1707,14 @@ export function RoomView({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h1 className="break-words font-display text-sm font-semibold leading-snug tracking-wide text-silver sm:truncate sm:text-base">{room.name}</h1>
-              <span className={cn("chip !gap-1 !px-2 !py-0.5 !text-[9px]", room.is_private ? "text-amber-200/90" : "text-emerald-200/90")}>
+              <h1 className="break-words font-display text-[17px] font-semibold leading-snug tracking-wide text-white sm:truncate sm:text-lg">{room.name}</h1>
+              <span className={cn("chip !gap-1 !px-2 !py-0.5 !text-[10px]", room.is_private ? "text-amber-200/90" : "text-emerald-200/90")}>
                 {room.is_private ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
                 {room.is_private ? "Privada" : room.join_policy === "request" ? "Aprovação" : "Aberta"}
               </span>
-              {selfMember?.role && <span className="chip !px-2 !py-0.5 !text-[9px] text-violet-200/85">{roleLabel(selfMember.role)}</span>}
+              {selfMember?.role && <span className="chip !px-2 !py-0.5 !text-[10px] text-violet-200/85">{roleLabel(selfMember.role)}</span>}
             </div>
-            <p className="line-clamp-2 break-words text-[12px] text-mist/80 sm:truncate sm:text-[13px]">
+            <p className="line-clamp-2 break-words text-[13px] text-mist/90 sm:truncate sm:text-[13px]">
               {members.length} viajante{members.length === 1 ? "" : "s"} · {onlineMembers} online · por #{room.owner_username}
               {room.description ? ` · ${room.description}` : ""}
             </p>
@@ -1847,7 +1847,7 @@ export function RoomView({
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 truncate text-[11px] font-semibold text-silver">
                     {activeSubroom.name}
-                    <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-violet-200/85">sub-sala</span>
+                    <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-violet-200/85">sub-sala</span>
                   </p>
                   {activeSubroom.description && (
                     <p className="line-clamp-1 text-[11px] leading-4 text-mist/70">{activeSubroom.description}</p>
@@ -1858,7 +1858,7 @@ export function RoomView({
                     type="button"
                     onClick={() => setSubroomGuide(activeSubroom)}
                     title="Ler o guia da sub-sala"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-mist/55 transition hover:text-silver"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-mist/70 transition hover:text-silver"
                   >
                     <BookOpenText size={10} /> Guia
                   </button>
@@ -1876,7 +1876,7 @@ export function RoomView({
                 <button
                   type="button"
                   onClick={() => switchSubroom(null)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-mist/55 transition hover:text-silver"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-mist/70 transition hover:text-silver"
                 >
                   <ArrowLeft size={10} /> Principal
                 </button>
@@ -1953,11 +1953,11 @@ export function RoomView({
                       {isNewDay && (
                         <div className="flex items-center gap-3 py-5">
                           <span className="h-px flex-1 bg-white/[0.10]" />
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/70">{dayLabel(message.created_at)}</span>
+                          <span className="text-[12px] font-semibold uppercase tracking-[0.16em] text-mist/85">{dayLabel(message.created_at)}</span>
                           <span className="h-px flex-1 bg-white/[0.10]" />
                         </div>
                       )}
-                      <p className="py-1 text-center text-[12px] italic text-mist/70">{message.content}</p>
+                      <p className="py-1 text-center text-[13px] italic text-mist">{message.content}</p>
                     </div>
                   );
                 }
@@ -1969,7 +1969,7 @@ export function RoomView({
                     {isNewDay && (
                       <div className="flex items-center gap-3 py-5">
                         <span className="h-px flex-1 bg-white/[0.10]" />
-                        <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/70">{dayLabel(message.created_at)}</span>
+                        <span className="text-[12px] font-semibold uppercase tracking-[0.16em] text-mist/85">{dayLabel(message.created_at)}</span>
                         <span className="h-px flex-1 bg-white/[0.10]" />
                       </div>
                     )}
@@ -1988,22 +1988,22 @@ export function RoomView({
                       <div className="min-w-0 max-w-[88%] sm:max-w-[76%]">
                         {!grouped && (
                           <div className="mb-1 flex flex-wrap items-baseline gap-2">
-                            <Link href={`/profile/${message.username}`} className="text-[13px] font-semibold text-silver hover:text-violet-200">
+                            <Link href={`/profile/${message.username}`} className="text-[14px] font-bold text-white hover:text-violet-200">
                               #{message.username}
                             </Link>
                             {member && (
                               <span className={cn(
-                                "text-[11px] uppercase tracking-wider",
-                                member.role === "owner" ? "text-gold/90" : member.role === "admin" ? "text-violet-200/85" : "text-mist/60"
+                                "text-[12px] uppercase tracking-wider",
+                                member.role === "owner" ? "text-gold" : member.role === "admin" ? "text-violet-100" : "text-mist/80"
                               )}>
                                 {roleLabel(member.role)}
                               </span>
                             )}
-                            <span className="text-[11px] text-mist/60">{formatTime(message.created_at)}</span>
+                            <span className="text-[12px] text-mist/80">{formatTime(message.created_at)}</span>
                             {message.kind !== "text" && (
                               <span className={cn(
-                                "rounded px-1 text-[11px] font-semibold uppercase tracking-wider",
-                                message.kind === "ic" ? "bg-violet-500/15 text-violet-100/90" : "bg-white/[0.08] text-mist/60"
+                                "rounded px-1.5 text-[12px] font-bold uppercase tracking-wider",
+                                message.kind === "ic" ? "bg-violet-500/25 text-violet-50" : "bg-white/[0.12] text-mist/85"
                               )}>
                                 {kindLabel(message.kind)}
                               </span>
@@ -2019,7 +2019,7 @@ export function RoomView({
                         )}
 
                         {deleted ? (
-                          <div className="inline-block rounded-2xl border border-white/[0.08] bg-white/[0.035] px-3.5 py-2 text-[13px] italic text-mist/65">
+                          <div className="inline-block rounded-2xl border border-white/[0.12] bg-white/[0.06] px-3.5 py-2 text-[14px] italic text-mist/80">
                             Mensagem removida
                           </div>
                         ) : editingId === message.id ? (
@@ -2032,7 +2032,7 @@ export function RoomView({
                               autoFocus
                             />
                             <div className="mt-2 flex justify-end gap-1.5">
-                              <button onClick={() => setEditingId(null)} className="rounded-lg px-2.5 py-1 text-[11px] text-mist/50 hover:text-silver">
+                              <button onClick={() => setEditingId(null)} className="rounded-lg px-2.5 py-1 text-[11px] text-mist/65 hover:text-silver">
                                 Cancelar
                               </button>
                               <button
@@ -2047,12 +2047,12 @@ export function RoomView({
                         ) : (
                           <div
                             className={cn(
-                              "rounded-2xl border px-3.5 py-2 text-[15px] leading-relaxed",
+                              "rounded-2xl border px-4 py-2.5 text-[17px] leading-relaxed shadow-[0_2px_12px_-6px_rgba(0,0,0,.8)]",
                               message.kind === "ic"
-                                ? "border-violet-300/25 bg-[#171329]/90 bg-gradient-to-br from-violet-500/20 to-indigo-500/10 font-accent text-[16px] italic text-silver"
+                                ? "border-violet-300/55 bg-[#33245c] font-accent text-[20px] font-semibold italic text-white"
                                 : message.kind === "ooc"
-                                  ? "border-white/[0.10] bg-[#101522]/90 font-mono text-[14px] text-silver/90"
-                                  : "border-white/[0.10] bg-[#141a2c]/95 font-medium text-silver",
+                                  ? "border-white/[0.22] bg-[#242e49] font-mono text-[16px] font-semibold text-white"
+                                  : "border-white/[0.20] bg-[#27314f] font-semibold text-white",
                               grouped ? "rounded-tl-md" : "",
                               message.is_highlighted && "ring-1 ring-gold/30 shadow-[0_0_24px_-12px_rgba(212,175,55,.5)]"
                             )}
@@ -2076,7 +2076,7 @@ export function RoomView({
                         )}
 
                         {!deleted && editingId !== message.id && (
-                          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-mist/55 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+                          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-mist/70 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
                             {message.edited_at && <span className="mr-0.5">editada</span>}
                             {own && (
                               <button
@@ -2169,7 +2169,7 @@ export function RoomView({
                     {option.label}
                   </button>
                 ))}
-                <span className="ml-1 text-[11px] text-mist/55">
+                <span className="ml-1 text-[11px] text-mist/70">
                   {kind === "ic" ? "Ações e falas no personagem" : kind === "ooc" ? "Conversa fora do personagem" : "Mensagem comum"}
                 </span>
               </div>
@@ -2209,7 +2209,7 @@ export function RoomView({
                             ? "Converse fora do personagem..."
                             : "Escreva para a sala..."
                   }
-                  className="field max-h-32 min-h-[44px] flex-1 resize-none !py-2.5 !text-[14px] disabled:opacity-50"
+                  className="field max-h-32 min-h-[46px] flex-1 resize-none !py-2.5 !text-[15px] !font-semibold disabled:opacity-50"
                   aria-label="Escreva uma mensagem"
                 />
                 <button
@@ -2221,7 +2221,7 @@ export function RoomView({
                   {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 </button>
               </div>
-              <p className="mt-1 hidden text-right text-[11px] text-mist/50 sm:block">Enter envia · Shift + Enter quebra a linha</p>
+              <p className="mt-1 hidden text-right text-[11px] text-mist/65 sm:block">Enter envia · Shift + Enter quebra a linha</p>
             </div>
           </div>
         </div>
@@ -2275,7 +2275,7 @@ export function RoomView({
                   <DoorOpen size={11} /> Ativas
                 </h4>
                 {activeSubrooms.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">
+                  <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/70">
                     Nenhuma sub-sala ativa.
                   </p>
                 ) : (
@@ -2356,7 +2356,7 @@ export function RoomView({
                               pedido de <Link href={`/profile/${subroom.created_by_username}`} className="text-violet-200/60 hover:text-violet-100">#{subroom.created_by_username}</Link> · {timeAgo(subroom.created_at)}
                             </p>
                             {subroom.description && (
-                              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[11px] leading-4 text-mist/50">{subroom.description}</p>
+                              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[11px] leading-4 text-mist/65">{subroom.description}</p>
                             )}
                           </div>
                         </div>
@@ -2495,7 +2495,7 @@ export function RoomView({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={subroomImage} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="grid h-full w-full place-items-center text-mist/55"><ImagePlus size={20} /></span>
+                  <span className="grid h-full w-full place-items-center text-mist/70"><ImagePlus size={20} /></span>
                 )}
                 {uploadingSubroom === "image" && (
                   <span className="absolute inset-0 grid place-items-center bg-[#070a14]/60"><Loader2 size={16} className="animate-spin text-violet-200" /></span>
@@ -2518,7 +2518,7 @@ export function RoomView({
                   <ImagePlus size={9} /> Enviar
                 </button>
                 {subroomImage && (
-                  <button type="button" onClick={() => setSubroomImage(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-mist/50 hover:text-rose-300">
+                  <button type="button" onClick={() => setSubroomImage(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-mist/65 hover:text-rose-300">
                     Limpar
                   </button>
                 )}
@@ -2555,7 +2555,7 @@ export function RoomView({
                   <ImagePlus size={9} /> Enviar capa
                 </button>
                 {subroomCover && (
-                  <button type="button" onClick={() => setSubroomCover(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-mist/50 hover:text-rose-300">
+                  <button type="button" onClick={() => setSubroomCover(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-mist/65 hover:text-rose-300">
                     Limpar
                   </button>
                 )}
@@ -2625,7 +2625,7 @@ export function RoomView({
         }
       >
         <div className="space-y-3">
-          <p className="text-[11px] leading-relaxed text-mist/50">O autor receberá uma notificação com o motivo. O motivo é opcional.</p>
+          <p className="text-[11px] leading-relaxed text-mist/65">O autor receberá uma notificação com o motivo. O motivo é opcional.</p>
           <div>
             <label className="field-label" htmlFor="subroom-reject-reason">Motivo (opcional)</label>
             <textarea
@@ -2689,7 +2689,7 @@ export function RoomView({
                   {uploadingSetting === "cover" ? <Loader2 size={10} className="animate-spin" /> : <ImagePlus size={10} />} Enviar
                 </button>
                 {sCover && (
-                  <button onClick={() => setSCover(null)} className="rounded-lg border border-white/10 px-2 py-1.5 text-[11px] text-mist/50 hover:text-rose-300">
+                  <button onClick={() => setSCover(null)} className="rounded-lg border border-white/10 px-2 py-1.5 text-[11px] text-mist/65 hover:text-rose-300">
                     Limpar
                   </button>
                 )}
@@ -2735,7 +2735,7 @@ export function RoomView({
                 {uploadingSetting === "background" ? <Loader2 size={10} className="animate-spin" /> : <ImagePlus size={10} />} Enviar fundo
               </button>
               {sBackground && (
-                <button onClick={() => setSBackground(null)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-mist/50 hover:text-rose-300">
+                <button onClick={() => setSBackground(null)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-mist/65 hover:text-rose-300">
                   Limpar
                 </button>
               )}
@@ -3006,7 +3006,7 @@ export function RoomView({
         }
       >
         <div className="space-y-3">
-          <p className="text-[11px] leading-relaxed text-mist/50">
+          <p className="text-[11px] leading-relaxed text-mist/65">
             A advertência é registrada no histórico da sala. {!isOwner && "Administradores podem advertir o mesmo membro apenas uma vez a cada 24 horas."}
             {" "}Três advertências válidas permitem banimento por administradores.
           </p>
