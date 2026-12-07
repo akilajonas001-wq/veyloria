@@ -300,16 +300,53 @@ export function ConversationView({
   async function send() {
     if (sending || uploading) return;
     const content = text.trim();
-    if (!content && !image) return;
+    const imageUrl = image;
+    if (!content && !imageUrl) return;
+
+    const self = members.find((member) => member.id === currentUserId);
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const nextSeq = messages.reduce((max, item) => Math.max(max, Number(item.seq) || 0), 0) + 1;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      seq: String(nextSeq),
+      sender_id: currentUserId,
+      content,
+      image_url: imageUrl,
+      edited_at: null,
+      deleted_at: null,
+      created_at: new Date().toISOString(),
+      username: self?.username ?? "você",
+      avatar_url: self?.avatar_url ?? null,
+      frame_css_class: self?.frame_css_class ?? null,
+      frame_image_url: self?.frame_image_url ?? null,
+    };
+
+    // Envio otimista: aparece na hora à direita e é confirmado pelo servidor.
+    setMessages((current) => [...current, optimistic]);
+    setText("");
+    setImage(null);
     setSending(true);
+    markRead();
+    if (composerRef.current) composerRef.current.style.height = "";
+    requestAnimationFrame(() => scrollToBottom(true));
+
     try {
-      await postJson(`/api/conversations/${conversation.id}/messages`, { content, imageUrl: image });
-      setText("");
-      setImage(null);
-      await loadLatest();
-      markRead();
-      requestAnimationFrame(() => scrollToBottom(true));
+      const data = await postJson<{ message: { id: string; seq: string; created_at: string } }>(
+        `/api/conversations/${conversation.id}/messages`,
+        { content, imageUrl }
+      );
+      setMessages((current) => {
+        const existing = current.find((item) => item.id === tempId);
+        const next = current.filter((item) => item.id !== tempId && item.id !== data.message.id);
+        if (existing) next.push({ ...existing, ...data.message });
+        return next.sort((a, b) => Number(a.seq) - Number(b.seq));
+      });
+      composerRef.current?.focus();
     } catch (error) {
+      setMessages((current) => current.filter((item) => item.id !== tempId));
+      setText((current) => (current.trim() ? current : content));
+      setImage((current) => current ?? imageUrl);
+      composerRef.current?.focus();
       toast.error(error instanceof Error ? error.message : "Não foi possível enviar a mensagem.");
     } finally {
       setSending(false);
@@ -744,15 +781,16 @@ export function ConversationView({
             {renderedMessages.map(({ message, isNewDay, grouped }) => {
               const own = message.sender_id === currentUserId;
               const deleted = Boolean(message.deleted_at);
-              const canDelete = !deleted && (own || canManage);
+              const pending = message.id.startsWith("temp-");
+              const canDelete = !deleted && !pending && (own || canManage);
               const member = members.find((item) => item.id === message.sender_id);
               return (
                 <div key={message.id}>
                   {isNewDay && (
                     <div className="flex items-center gap-3 py-5">
-                      <span className="h-px flex-1 bg-white/[0.05]" />
-                      <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-mist/30">{dayLabel(message.created_at)}</span>
-                      <span className="h-px flex-1 bg-white/[0.05]" />
+                      <span className="h-px flex-1 bg-white/[0.10]" />
+                      <span className="text-[12px] font-semibold uppercase tracking-[0.16em] text-mist/85">{dayLabel(message.created_at)}</span>
+                      <span className="h-px flex-1 bg-white/[0.10]" />
                     </div>
                   )}
                   <div className={cn("group/message flex gap-2.5", own ? "flex-row-reverse" : "flex-row")}>
@@ -770,18 +808,18 @@ export function ConversationView({
                     <div className={cn("min-w-0 max-w-[86%] sm:max-w-[74%]", own ? "items-end text-right" : "items-start")}>
                       {!grouped && (
                         <div className={cn("mb-1 flex flex-wrap items-baseline gap-2", own ? "justify-end" : "justify-start")}>
-                          <Link href={`/profile/${message.username}`} className="text-[11px] font-semibold text-silver/85 hover:text-violet-200">
+                          <Link href={`/profile/${message.username}`} className="text-[14px] font-bold text-white hover:text-violet-200">
                             #{message.username}
                           </Link>
                           {conversation.is_group && member && (
                             <span className={cn(
-                              "text-[8px] uppercase tracking-wider",
-                              member.role === "owner" ? "text-gold/60" : member.role === "admin" ? "text-violet-300/60" : "text-mist/25"
+                              "text-[11px] uppercase tracking-wider",
+                              member.role === "owner" ? "text-gold" : member.role === "admin" ? "text-violet-100" : "text-mist/80"
                             )}>
                               {roleLabel(member.role)}
                             </span>
                           )}
-                          <span className="text-[8px] text-mist/25">{formatTime(message.created_at)}</span>
+                          <span className="text-[11px] text-mist/80">{formatTime(message.created_at)}</span>
                         </div>
                       )}
                       {message.titles && message.titles.length > 0 && !deleted && (
@@ -794,7 +832,7 @@ export function ConversationView({
 
                       <div className={cn("relative inline-flex max-w-full flex-col gap-1.5 text-left", own ? "items-end" : "items-start")}>
                         {deleted ? (
-                          <div className="rounded-2xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-2 text-[11px] italic text-mist/30">
+                          <div className="rounded-2xl border border-white/[0.12] bg-white/[0.06] px-3.5 py-2 text-[13px] italic text-mist/80">
                             Mensagem removida
                           </div>
                         ) : editingId === message.id ? (
@@ -825,11 +863,12 @@ export function ConversationView({
                         ) : (
                           <div
                             className={cn(
-                              "rounded-2xl border px-3.5 py-2 text-[13px] leading-relaxed",
+                              "rounded-2xl border px-4 py-2.5 text-[16px] leading-relaxed shadow-[0_2px_12px_-6px_rgba(0,0,0,.8)]",
                               own
-                                ? "border-violet-300/20 bg-gradient-to-br from-violet-500/[0.16] to-indigo-500/[0.09] text-silver"
-                                : "border-white/[0.06] bg-white/[0.04] text-mist/85",
-                              grouped === true ? (own ? "rounded-tr-md" : "rounded-tl-md") : ""
+                                ? "border-violet-300/45 bg-[#3a2a63] font-semibold text-white"
+                                : "border-white/[0.20] bg-[#27314f] font-semibold text-white",
+                              grouped === true ? (own ? "rounded-tr-md" : "rounded-tl-md") : "",
+                              pending && "opacity-85"
                             )}
                           >
                             {message.content && (
@@ -847,9 +886,11 @@ export function ConversationView({
                           </div>
                         )}
 
-                        {!deleted && editingId !== message.id && (
+                        {pending && <span className="mt-0.5 text-[10px] text-mist/60">Enviando...</span>}
+
+                        {!deleted && !pending && editingId !== message.id && (
                           <div className={cn(
-                            "flex items-center gap-1 text-[8px] text-mist/25 opacity-0 transition group-hover/message:opacity-100",
+                            "flex items-center gap-1 text-[11px] text-mist/70 opacity-0 transition group-hover/message:opacity-100",
                             own ? "justify-end" : "justify-start"
                           )}>
                             {message.edited_at && <span className="mr-0.5">editada</span>}
@@ -904,7 +945,7 @@ export function ConversationView({
               <div className="mb-2 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={image} alt="Prévia da imagem" className="h-14 w-14 rounded-lg object-cover" />
-                <span className="flex-1 text-[10px] text-mist/45">Imagem pronta para envio</span>
+                <span className="flex-1 text-[11px] text-mist/70">Imagem pronta para envio</span>
                 <button onClick={() => setImage(null)} className="grid h-7 w-7 place-items-center rounded-full text-mist/45 hover:bg-white/[0.06] hover:text-silver" aria-label="Remover imagem">
                   <X size={13} />
                 </button>
@@ -924,7 +965,12 @@ export function ConversationView({
               <textarea
                 ref={composerRef}
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  const el = event.currentTarget;
+                  el.style.height = "auto";
+                  el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
@@ -934,7 +980,7 @@ export function ConversationView({
                 rows={1}
                 maxLength={10000}
                 placeholder={conversation.is_group ? "Escreva para o grupo..." : other ? `Escreva para #${other.username}...` : "Escreva uma mensagem..."}
-                className="field max-h-32 min-h-[42px] flex-1 resize-none !py-2.5 !text-[13px]"
+                className="field max-h-32 min-h-[46px] flex-1 resize-none !py-2.5 !text-[15px] !font-semibold"
                 aria-label="Escreva uma mensagem"
               />
               <button
@@ -946,7 +992,7 @@ export function ConversationView({
                 {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
               </button>
             </div>
-            <p className="mt-1 hidden text-right text-[9px] text-mist/20 sm:block">Enter envia · Shift + Enter quebra a linha</p>
+            <p className="mt-1 hidden text-right text-[11px] text-mist/65 sm:block">Enter envia · Shift + Enter quebra a linha</p>
           </div>
         </div>
       </div>

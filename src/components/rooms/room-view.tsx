@@ -720,16 +720,60 @@ export function RoomView({
   async function send() {
     if (sending || uploading || muted) return;
     const content = text.trim();
-    if (!content && !image) return;
+    const imageUrl = image;
+    if (!content && !imageUrl) return;
+
+    const self = members.find((member) => member.id === currentUserId);
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const nextSeq = messages.reduce((max, item) => Math.max(max, Number(item.seq) || 0), 0) + 1;
+    const optimistic: RoomMessageInfo = {
+      id: tempId,
+      seq: String(nextSeq),
+      room_id: room.id,
+      subroom_id: activeSubroomId,
+      author_id: currentUserId,
+      content,
+      kind,
+      image_url: imageUrl,
+      is_highlighted: false,
+      edited_at: null,
+      deleted_at: null,
+      created_at: new Date().toISOString(),
+      username: self?.username ?? "você",
+      rpg_name: self?.rpg_name ?? null,
+      avatar_url: self?.avatar_url ?? null,
+      frame_css_class: self?.frame_css_class ?? null,
+      frame_image_url: self?.frame_image_url ?? null,
+      role: self?.role ?? role,
+    };
+
+    // A mensagem aparece na hora, do lado direito; o servidor confirma depois.
+    setMessages((current) => [...current, optimistic]);
+    setText("");
+    setImage(null);
+    if (composerRef.current) composerRef.current.style.height = "";
     setSending(true);
+    markRead();
+    requestAnimationFrame(() => scrollToBottom(true));
+
     try {
-      await postJson(`/api/rooms/${room.id}/messages`, { content, kind, imageUrl: image, subroomId: activeSubroomId });
-      setText("");
-      setImage(null);
-      await loadLatest();
-      markRead();
-      requestAnimationFrame(() => scrollToBottom(true));
+      const data = await postJson<{ message: { id: string; seq: string; created_at: string } }>(
+        `/api/rooms/${room.id}/messages`,
+        { content, kind, imageUrl, subroomId: activeSubroomId }
+      );
+      setMessages((current) => {
+        const existing = current.find((item) => item.id === tempId);
+        const next = current.filter((item) => item.id !== tempId && item.id !== data.message.id);
+        if (existing) next.push({ ...existing, ...data.message });
+        return next.sort((a, b) => Number(a.seq) - Number(b.seq));
+      });
+      composerRef.current?.focus();
     } catch (error) {
+      // Se falhar, desfaz a mensagem otimista e devolve o texto ao campo.
+      setMessages((current) => current.filter((item) => item.id !== tempId));
+      setText((current) => (current.trim() ? current : content));
+      setImage((current) => current ?? imageUrl);
+      composerRef.current?.focus();
       toast.error(error instanceof Error ? error.message : "Não foi possível enviar a mensagem.");
     } finally {
       setSending(false);
@@ -1946,6 +1990,7 @@ export function RoomView({
               {!loadingSubroom && renderedMessages.map(({ message, isNewDay, grouped }) => {
                 const own = message.author_id === currentUserId;
                 const deleted = Boolean(message.deleted_at);
+                const pending = message.id.startsWith("temp-");
 
                 if (message.kind === "system") {
                   return (
@@ -1962,7 +2007,7 @@ export function RoomView({
                   );
                 }
 
-                const canDelete = !deleted && (own || role === "owner" || isStaff);
+                const canDelete = !deleted && !pending && (own || role === "owner" || isStaff);
                 const member = members.find((item) => item.id === message.author_id);
                 return (
                   <div key={message.id}>
@@ -1973,7 +2018,7 @@ export function RoomView({
                         <span className="h-px flex-1 bg-white/[0.10]" />
                       </div>
                     )}
-                    <div className={cn("group/message flex gap-2.5", isNewDay ? "mt-1" : "")}>
+                    <div className={cn("group/message flex gap-2.5", own ? "flex-row-reverse" : "flex-row", isNewDay ? "mt-1" : "")}>
                       <div className="w-9 shrink-0">
                         {!grouped && (
                           <Avatar
@@ -1985,9 +2030,9 @@ export function RoomView({
                           />
                         )}
                       </div>
-                      <div className="min-w-0 max-w-[88%] sm:max-w-[76%]">
+                      <div className={cn("flex min-w-0 max-w-[88%] flex-col sm:max-w-[76%]", own ? "items-end text-right" : "items-start text-left")}>
                         {!grouped && (
-                          <div className="mb-1 flex flex-wrap items-baseline gap-2">
+                          <div className={cn("mb-1 flex flex-wrap items-baseline gap-2", own ? "justify-end" : "justify-start")}>
                             <Link href={`/profile/${message.username}`} className="text-[14px] font-bold text-white hover:text-violet-200">
                               #{message.username}
                             </Link>
@@ -2011,7 +2056,7 @@ export function RoomView({
                           </div>
                         )}
                         {message.titles && message.titles.length > 0 && !deleted && (
-                          <div className="mb-1 flex flex-wrap gap-x-2 gap-y-0.5">
+                          <div className={cn("mb-1 flex flex-wrap gap-x-2 gap-y-0.5", own ? "justify-end" : "justify-start")}>
                             {message.titles.map((title) => (
                               <StyledTitle key={title.user_title_id ?? title.id} title={title} className="!text-[11px]" />
                             ))}
@@ -2053,7 +2098,9 @@ export function RoomView({
                                 : message.kind === "ooc"
                                   ? "border-white/[0.22] bg-[#242e49] font-mono text-[16px] font-semibold text-white"
                                   : "border-white/[0.20] bg-[#27314f] font-semibold text-white",
-                              grouped ? "rounded-tl-md" : "",
+                              grouped ? (own ? "rounded-tr-md" : "rounded-tl-md") : "",
+                              own && "border-violet-300/45",
+                              pending && "opacity-85",
                               message.is_highlighted && "ring-1 ring-gold/30 shadow-[0_0_24px_-12px_rgba(212,175,55,.5)]"
                             )}
                           >
@@ -2075,8 +2122,10 @@ export function RoomView({
                           </div>
                         )}
 
-                        {!deleted && editingId !== message.id && (
-                          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-mist/70 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+                        {pending && <span className="mt-0.5 text-[10px] text-mist/60">Enviando...</span>}
+
+                        {!deleted && !pending && editingId !== message.id && (
+                          <div className={cn("mt-0.5 flex items-center gap-1 text-[11px] text-mist/70 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100", own ? "justify-end" : "justify-start")}>
                             {message.edited_at && <span className="mr-0.5">editada</span>}
                             {own && (
                               <button
@@ -2188,7 +2237,12 @@ export function RoomView({
                 <textarea
                   ref={composerRef}
                   value={text}
-                  onChange={(event) => setText(event.target.value)}
+                  onChange={(event) => {
+                    setText(event.target.value);
+                    const el = event.currentTarget;
+                    el.style.height = "auto";
+                    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey) {
                       event.preventDefault();
