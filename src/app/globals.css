@@ -1209,10 +1209,12 @@ input[type="color"]::-webkit-color-swatch {
     rgba(167, 139, 250, 0.26),
     transparent 68%
   );
-  mask: radial-gradient(ellipse at 50% 50%, transparent 62%, #000 63%);
-  animation: spinSlow 26s linear infinite;
+  mask: radial-gradient(ellipse at 50% 50%, transparent 58%, #000 64%, #000 84%, transparent 100%);
+  transform-origin: 50% 50%;
+  animation: coverWardPulse 6.5s ease-in-out infinite;
 }
 .cover-stage:hover .cover-frame-custodia .cover-ornament::before { animation-duration: 4s; }
+.cover-stage:hover .cover-frame-custodia .cover-ornament::after { animation-duration: 4s; }
 
 /* Trono — espinhos e pétalas de sangue */
 .cover-frame-trono .cover-aura {
@@ -1289,13 +1291,14 @@ input[type="color"]::-webkit-color-swatch {
 .cover-frame-solar .cover-ornament {
   background: repeating-conic-gradient(
     from 0deg at 50% 50%,
-    rgba(250, 204, 21, 0.17) 0 1.2deg,
+    rgba(250, 204, 21, 0.2) 0 1.2deg,
     transparent 1.2deg 8deg
   );
-  mask: radial-gradient(ellipse at 50% 50%, transparent 30%, #000 72%);
+  mask: radial-gradient(ellipse at 50% 50%, transparent 24%, #000 58%, #000 82%, transparent 100%);
   opacity: 0.72;
   mix-blend-mode: screen;
-  animation: spinSlow 80s linear infinite;
+  transform-origin: 50% 50%;
+  animation: coverSolarRays 7s ease-in-out infinite;
 }
 .cover-frame-solar .cover-ornament::before {
   content: "";
@@ -1309,7 +1312,7 @@ input[type="color"]::-webkit-color-swatch {
   filter: blur(14px);
   animation: coverBreathe 4.5s ease-in-out infinite;
 }
-.cover-stage:hover .cover-frame-solar .cover-ornament { animation-duration: 34s; }
+.cover-stage:hover .cover-frame-solar .cover-ornament { animation-duration: 3.6s; }
 
 /* Vazio — um portal que dobra a luz para fora do quadro */
 .cover-frame-vazio .cover-aura {
@@ -1482,6 +1485,18 @@ input[type="color"]::-webkit-color-swatch {
 @keyframes coverRunePulse {
   0%, 100% { opacity: 0.45; box-shadow: 0 0 18px rgba(56, 189, 248, 0.18), inset 0 0 24px rgba(167, 139, 250, 0.16); }
   50% { opacity: 0.9; box-shadow: 0 0 30px rgba(56, 189, 248, 0.34), inset 0 0 38px rgba(167, 139, 250, 0.26); }
+}
+
+/* Selo arcano: expande e recolhe sem girar o retângulo da moldura. */
+@keyframes coverWardPulse {
+  0%, 100% { transform: scale(0.985); opacity: 0.4; }
+  50% { transform: scale(1.04); opacity: 0.92; }
+}
+
+/* Raios solares: respiram para fora e para dentro, sem rotação. */
+@keyframes coverSolarRays {
+  0%, 100% { transform: scale(0.985); opacity: 0.48; }
+  50% { transform: scale(1.075); opacity: 0.95; }
 }
 
 @keyframes coverVoidSwirl {
