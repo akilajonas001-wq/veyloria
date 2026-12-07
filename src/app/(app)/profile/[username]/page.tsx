@@ -29,7 +29,7 @@ import { FrameGrants } from "@/components/profile/frame-grants";
 import { SheetManager, type SheetItem } from "@/components/profile/sheet-manager";
 import { EmptyState } from "@/components/ui/empty-state";
 import { accentTextStyle, resolveProfileAccent } from "@/lib/profile-color";
-import { frameUnlockState } from "@/lib/frames";
+import { canViewFrameGroup, frameGroupOf, frameUnlockState } from "@/lib/frames";
 import { cn, formatDate, getPresenceLabel, isAdminRole, isStaffRole, timeAgo } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -330,7 +330,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
     canRevoke: canManageTitles || isSelf,
   }));
 
-  const inventoryFrames = allFrames.map((frame) => {
+  const inventoryFrames = allFrames.flatMap((frame) => {
     const state = frameUnlockState({
       access: frame.access,
       unlockDays: frame.unlock_days,
@@ -338,18 +338,23 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
       role: profile.global_role,
       granted: frame.granted,
     });
-    return {
-      id: frame.id,
-      name: frame.name,
-      category: frame.category,
-      description: frame.description,
-      css_class: frame.css_class,
-      image_url: frame.image_url,
-      owned: state.owned,
-      equipped: frame.equipped,
-      lockLabel: state.label,
-      progress: state.progress,
-    };
+    const group = frameGroupOf(frame);
+    if (!canViewFrameGroup(group, profile.global_role, state.owned)) return [];
+    return [
+      {
+        id: frame.id,
+        name: frame.name,
+        category: frame.category,
+        group,
+        description: frame.description,
+        css_class: frame.css_class,
+        image_url: frame.image_url,
+        owned: state.owned,
+        equipped: frame.equipped,
+        lockLabel: state.label,
+        progress: state.progress,
+      },
+    ];
   });
 
   const framesToGrant = grantableFrames.map((frame) => ({

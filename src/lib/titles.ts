@@ -142,5 +142,5 @@ export function titleEffectLabel(effect: string) {
 }
 
 export const FRAME_CATEGORIES = [
-  "Celestiais", "Demoníacas", "Místicas", "Reais", "Mágicas", "Elementais", "Sombrias", "Lendárias", "Exclusivas",
+  "Celestiais", "Demoníacas", "Místicas", "Reais", "Mágicas", "Elementais", "Sombrias", "Lendárias", "Exclusivas", "Dominus",
 ] as const;

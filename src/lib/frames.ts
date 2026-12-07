@@ -90,3 +90,55 @@ export function isExclusiveAccess(value: unknown) {
   const access = parseFrameAccess(value);
   return access === "staff" || access === "founder" || access === "grant";
 }
+
+/**
+ * Divisões do inventário de molduras.
+ *
+ * - `traveler`: jornada do viajante, liberada pelo tempo de conta.
+ * - `staff`: exclusivas da moderação, administração e fundador.
+ * - `dominus`: exclusivas do fundador, que também pode concedê-las a outros.
+ */
+export type FrameGroup = "traveler" | "staff" | "dominus";
+
+export const FRAME_GROUP_ORDER: FrameGroup[] = ["traveler", "staff", "dominus"];
+
+export const FRAME_GROUP_META: Record<FrameGroup, { label: string; description: string }> = {
+  traveler: {
+    label: "Jornada do viajante",
+    description: "Molduras que se revelam conforme o tempo de conta.",
+  },
+  staff: {
+    label: "Exclusivas da equipe",
+    description: "Reservadas à moderação e à administração de Veyloria.",
+  },
+  dominus: {
+    label: "Dominus",
+    description: "Molduras dos fundadores. Apenas um fundador pode concedê-las.",
+  },
+};
+
+/** Descobre a divisão de uma moldura a partir do cargo exigido e da categoria. */
+export function frameGroupOf(input: { access: unknown; category: string | null | undefined }): FrameGroup {
+  const category = (input.category ?? "").trim().toLowerCase();
+  if (category === "dominus") return "dominus";
+
+  const access = parseFrameAccess(input.access);
+  if (access === "founder") return "dominus";
+  if (access === "staff" || access === "grant") return "staff";
+  return "traveler";
+}
+
+/**
+ * Diz se a divisão deve aparecer para o usuário.
+ *
+ * Viajantes veem apenas a própria jornada; uma moldura concedida por um
+ * fundador abre a divisão correspondente (Exclusivas ou Dominus) mesmo para
+ * quem não tem o cargo.
+ */
+export function canViewFrameGroup(group: FrameGroup, role: string, owned: boolean) {
+  if (group === "traveler") return true;
+  if (owned) return true;
+  if (group === "staff") return isStaffRole(role);
+  return role === "platform_owner";
+}
+
