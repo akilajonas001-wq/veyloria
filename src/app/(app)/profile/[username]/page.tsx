@@ -494,7 +494,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-9">
+    <div className="profile-shell mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-9">
       {blocked ? (
         <div className="soft-panel mb-6 flex flex-col items-center gap-4 p-10 text-center sm:flex-row sm:text-left">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-rose-400/20 bg-rose-500/[0.07] text-rose-300/80"><ShieldBan size={20} /></span>

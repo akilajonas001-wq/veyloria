@@ -1559,6 +1559,14 @@ html[data-reduced-motion="true"] *::after {
   body::after { opacity: 0.2; }
 }
 
+/* Em telas estreitas, a aura e as partículas podem passar da borda da capa.
+   O recorte horizontal evita rolagem lateral sem cortar o transbordo vertical. */
+@media (max-width: 640px) {
+  .profile-shell {
+    overflow-x: clip;
+  }
+}
+
 /* ——— Legibilidade ——— */
 /* Piso de contraste para textos secundários: mantém a hierarquia, mas evita
    que legendas, horários e metadados desapareçam sobre o fundo escuro. */
