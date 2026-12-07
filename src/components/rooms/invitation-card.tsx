@@ -43,7 +43,7 @@ export function InvitationCard({
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-semibold text-silver">{roomName}</p>
-        <p className="truncate text-[10px] text-mist/45">Convite de #{inviter}</p>
+        <p className="truncate text-[11px] text-mist/75">Convite de #{inviter}</p>
       </div>
       <div className="flex gap-1">
         <button onClick={() => respond("accept")} disabled={!!loading} aria-label="Aceitar convite" className="grid h-7 w-7 place-items-center rounded-full bg-emerald-500/15 text-emerald-300 transition hover:bg-emerald-500/25">

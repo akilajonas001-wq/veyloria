@@ -31,18 +31,18 @@ export function RoomCard({ room, manage = false }: { room: RoomSummary; manage?:
         <div className="p-4">
           <div className="flex items-start justify-between gap-2">
             <h3 className="line-clamp-1 font-display text-base font-semibold text-silver">{room.name}</h3>
-            <span className={cn("chip shrink-0 !gap-1 !px-2 !py-0.5 !text-[8px]", room.is_private ? "text-amber-200/80" : "text-emerald-200/70")}>
+            <span className={cn("chip shrink-0 !gap-1 !px-2 !py-0.5 !text-[11px]", room.is_private ? "text-amber-200/80" : "text-emerald-200/70")}>
               {room.is_private ? <LockKeyhole size={9} /> : <Globe2 size={9} />}
               {room.is_private ? "Privada" : "Pública"}
             </span>
           </div>
-          <p className="mt-1 line-clamp-2 min-h-8 text-[11px] leading-4 text-mist/45">
+          <p className="mt-1 line-clamp-2 min-h-8 text-[11px] leading-4 text-mist/75">
             {room.description || "Uma história ainda sem palavras. Entre e comece."}
           </p>
-          <div className="mt-3 flex items-center gap-3 text-[10px] text-mist/40">
+          <div className="mt-3 flex items-center gap-3 text-[11px] text-mist/70">
             <span className="flex items-center gap-1"><Users size={11} /> {room.member_count}</span>
             <span className="flex items-center gap-1"><CalendarDays size={11} /> {formatDate(room.created_at)}</span>
-            {room.role && <span className="ml-auto text-violet-300/60">{room.role === "owner" ? "Proprietário" : room.role === "admin" ? "Admin" : "Membro"}</span>}
+            {room.role && <span className="ml-auto text-violet-200/85">{room.role === "owner" ? "Proprietário" : room.role === "admin" ? "Admin" : "Membro"}</span>}
           </div>
         </div>
       </Link>

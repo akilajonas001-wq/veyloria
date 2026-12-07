@@ -42,13 +42,13 @@ export function PublicRoomCard({ room }: { room: RoomSummary }) {
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="line-clamp-1 font-display text-base font-semibold text-silver">{room.name}</h3>
-          <span className={cn("chip shrink-0 !gap-1 !px-2 !py-0.5 !text-[8px]", room.join_policy === "request" ? "text-amber-200/70" : "text-emerald-200/70")}>
+          <span className={cn("chip shrink-0 !gap-1 !px-2 !py-0.5 !text-[11px]", room.join_policy === "request" ? "text-amber-200/70" : "text-emerald-200/70")}>
             {room.join_policy === "request" ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
             {room.join_policy === "request" ? "Aprovação" : "Aberta"}
           </span>
         </div>
-        <p className="mt-1 line-clamp-2 min-h-8 text-[11px] leading-4 text-mist/45">{room.description || "Uma nova história aguarda."}</p>
-        <div className="mt-3 flex items-center gap-3 text-[10px] text-mist/40">
+        <p className="mt-1 line-clamp-2 min-h-8 text-[11px] leading-4 text-mist/75">{room.description || "Uma nova história aguarda."}</p>
+        <div className="mt-3 flex items-center gap-3 text-[11px] text-mist/70">
           <span className="flex items-center gap-1"><Users size={11} /> {room.member_count}</span>
           <span className="truncate">por #{room.owner_username}</span>
           <span className="ml-auto shrink-0">{formatDate(room.created_at)}</span>

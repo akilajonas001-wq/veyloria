@@ -70,7 +70,7 @@ export function JoinRoomButton({ className, label = "Entrar em uma sala" }: { cl
               autoFocus
               required
             />
-            <p className="mt-2 text-[10px] leading-relaxed text-mist/35">
+            <p className="mt-2 text-[11px] leading-relaxed text-mist/65">
               Salas públicas com entrada aberta permitem acesso imediato. Salas privadas exigem convite válido.
             </p>
           </div>

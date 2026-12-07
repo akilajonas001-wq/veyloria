@@ -9,8 +9,8 @@
   --surface: #11162a;
   --line: rgba(196, 181, 253, 0.13);
   --line-strong: rgba(196, 181, 253, 0.25);
-  --mist: #b8bedb;
-  --silver: #e5e9f7;
+  --mist: #c9cfe6;
+  --silver: #f1f4fd;
   --violet: #8b5cf6;
   --violet-soft: #c4b5fd;
   --gold: #d8b56a;
@@ -680,41 +680,41 @@ html[data-reduced-motion="true"] *::after {
    que legendas, horários e metadados desapareçam sobre o fundo escuro. */
 .text-mist\/20,
 .text-mist\/25 {
-  color: color-mix(in srgb, var(--mist) 52%, transparent);
+  color: color-mix(in srgb, var(--mist) 66%, transparent);
 }
 .text-mist\/30,
 .text-mist\/35 {
-  color: color-mix(in srgb, var(--mist) 64%, transparent);
+  color: color-mix(in srgb, var(--mist) 76%, transparent);
 }
 .text-mist\/40,
 .text-mist\/45 {
-  color: color-mix(in srgb, var(--mist) 74%, transparent);
+  color: color-mix(in srgb, var(--mist) 84%, transparent);
 }
 .text-mist\/50,
 .text-mist\/55 {
-  color: color-mix(in srgb, var(--mist) 82%, transparent);
+  color: color-mix(in srgb, var(--mist) 90%, transparent);
 }
 .text-mist\/60,
 .text-mist\/65 {
-  color: color-mix(in srgb, var(--mist) 89%, transparent);
+  color: color-mix(in srgb, var(--mist) 95%, transparent);
 }
 .text-mist\/70,
 .text-mist\/75 {
-  color: color-mix(in srgb, var(--mist) 94%, transparent);
+  color: color-mix(in srgb, var(--mist) 98%, transparent);
 }
 .text-silver\/70,
 .text-silver\/80 {
-  color: color-mix(in srgb, var(--silver) 90%, transparent);
+  color: color-mix(in srgb, var(--silver) 95%, transparent);
 }
 .text-silver\/85,
 .text-silver\/90 {
-  color: color-mix(in srgb, var(--silver) 96%, transparent);
+  color: var(--silver);
 }
 
 .placeholder\:text-mist\/30::placeholder,
 .placeholder\:text-mist\/35::placeholder,
 .placeholder\:text-mist\/40::placeholder {
-  color: color-mix(in srgb, var(--mist) 58%, transparent);
+  color: color-mix(in srgb, var(--mist) 70%, transparent);
 }
 
 /* ——— Tamanho do texto ——— */

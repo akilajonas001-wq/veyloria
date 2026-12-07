@@ -58,13 +58,13 @@ export function RoomPreview({
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-2xl font-semibold tracking-wide text-silver sm:text-3xl">{room.name}</h1>
-            <span className={cn("chip !gap-1 !px-2 !py-0.5 !text-[8px]", room.join_policy === "request" ? "text-amber-200/70" : "text-emerald-200/70")}>
+            <span className={cn("chip !gap-1 !px-2 !py-0.5 !text-[11px]", room.join_policy === "request" ? "text-amber-200/70" : "text-emerald-200/70")}>
               {room.join_policy === "request" ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
               {room.join_policy === "request" ? "Aprovação" : room.is_private ? "Privada" : "Aberta"}
             </span>
           </div>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-mist/60">{room.description || "Uma história ainda sem palavras. Entre e comece."}</p>
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-mist/40">
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-mist/80">{room.description || "Uma história ainda sem palavras. Entre e comece."}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-mist/70">
             <span className="flex items-center gap-1.5"><Users size={13} /> {room.member_count} viajante{room.member_count === 1 ? "" : "s"}</span>
             <span>por #{room.owner_username}</span>
             <span>desde {formatDate(room.created_at)}</span>
@@ -77,7 +77,7 @@ export function RoomPreview({
               <p className="text-sm text-amber-200/70">Seu pedido de entrada está aguardando resposta do proprietário.</p>
             ) : (
               <>
-                <p className="text-[12px] leading-relaxed text-mist/50">
+                <p className="text-[12px] leading-relaxed text-mist/70">
                   {room.is_private
                     ? "Esta sala é privada. Você precisa de um convite válido para participar."
                     : room.join_policy === "request"
@@ -95,7 +95,7 @@ export function RoomPreview({
                 </button>
               </>
             )}
-            <p className="mt-3 text-[10px] text-mist/30">
+            <p className="mt-3 text-[11px] text-mist/80">
               Tem um código? <Link href="/explore" className="text-violet-300/70 hover:text-violet-200">Use a entrada por convite</Link>.
             </p>
           </div>

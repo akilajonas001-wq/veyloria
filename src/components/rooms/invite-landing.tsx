@@ -59,14 +59,14 @@ export function InviteLanding({
       <div className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0a0e1b] shadow-[0_40px_120px_-50px_rgba(0,0,0,1)]">
         <RoomCover room={room} className="h-48 w-full sm:h-64" />
         <div className="p-6 sm:p-8">
-          <p className="inline-flex items-center gap-2 rounded-full border border-violet-300/15 bg-violet-500/[0.05] px-3 py-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-violet-200/70">
+          <p className="inline-flex items-center gap-2 rounded-full border border-violet-300/15 bg-violet-500/[0.05] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-violet-200/70">
             <ArrowRight size={10} /> Convite de sala
           </p>
           <h1 className="mt-3 font-display text-2xl font-semibold tracking-wide text-silver sm:text-3xl">{room.name}</h1>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-mist/60">
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-mist/80">
             {room.description || "Uma história ainda sem palavras. Entre e comece."}
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-mist/40">
+          <div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-mist/70">
             <span>{room.member_count} viajante{room.member_count === 1 ? "" : "s"}</span>
             <span>por #{room.owner_username}</span>
             <span>desde {formatDate(room.created_at)}</span>
@@ -84,7 +84,7 @@ export function InviteLanding({
               </p>
             ) : (
               <>
-                <p className="text-[12px] leading-relaxed text-mist/50">
+                <p className="text-[12px] leading-relaxed text-mist/70">
                   {room.is_private
                     ? "Este link concede acesso a uma sala privada. Ao entrar, você passará a ver o chat e os membros."
                     : room.join_policy === "request"
@@ -98,8 +98,8 @@ export function InviteLanding({
                 </Button>
               </>
             )}
-            <p className="mt-3 text-[10px] text-mist/30">
-              Código do convite: <span className="font-mono text-mist/50">{code}</span>
+            <p className="mt-3 text-[11px] text-mist/80">
+              Código do convite: <span className="font-mono text-mist/70">{code}</span>
             </p>
           </div>
 

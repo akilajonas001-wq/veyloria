@@ -1217,17 +1217,17 @@ export function RoomView({
           <Link href={`/profile/${member.username}`} className="block truncate text-[11px] font-semibold text-silver/90 hover:text-violet-200">
             #{member.username}
           </Link>
-          <span className="flex flex-wrap items-center gap-x-1.5 text-[9px] text-mist/35">
-            <span className={cn(member.role === "owner" ? "text-gold/70" : member.role === "admin" ? "text-violet-300/70" : "")}>
+          <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-mist/60">
+            <span className={cn(member.role === "owner" ? "text-gold/90" : member.role === "admin" ? "text-violet-200/85" : "")}>
               {roleLabel(member.role)}
             </span>
             <span>· {getPresenceLabel(member.presence)}</span>
-            {mutedMember && <span className="text-amber-200/60">· silenciado</span>}
-            {canModerate && targetWarnings > 0 && <span className="text-rose-300/60">· {targetWarnings} aviso{targetWarnings === 1 ? "" : "s"}</span>}
+            {mutedMember && <span className="text-amber-200/80">· silenciado</span>}
+            {canModerate && targetWarnings > 0 && <span className="text-rose-300/80">· {targetWarnings} aviso{targetWarnings === 1 ? "" : "s"}</span>}
           </span>
         </div>
         {isSelf ? (
-          <span className="chip !px-1.5 !py-0.5 !text-[7px] text-violet-200/60">Você</span>
+          <span className="chip !px-1.5 !py-0.5 !text-[11px] text-violet-100/80">Você</span>
         ) : (
           <div className="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-0.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
             {canModerate && canActOn && (
@@ -1235,7 +1235,7 @@ export function RoomView({
                 <button
                   onClick={() => { setWarnTarget(member); setWarnReason(""); }}
                   title="Advertir"
-                  className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-amber-500/10 hover:text-amber-200"
+                  className="grid h-6 w-6 place-items-center rounded-md text-mist/65 hover:bg-amber-500/10 hover:text-amber-200"
                 >
                   <AlertTriangle size={11} />
                 </button>
@@ -1244,7 +1244,7 @@ export function RoomView({
                     onClick={() => runModeration({ action: "unmute", targetId: member.id }, `unmute:${member.id}`, `#${member.username} pode falar novamente.`)}
                     disabled={busy("unmute")}
                     title="Remover silenciamento"
-                    className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-emerald-200"
+                    className="grid h-6 w-6 place-items-center rounded-md text-mist/65 hover:bg-white/[0.06] hover:text-emerald-200"
                   >
                     <Volume2 size={11} />
                   </button>
@@ -1252,7 +1252,7 @@ export function RoomView({
                   <button
                     onClick={() => { setMuteTarget(member); setMuteMinutes(60); setMuteReason(""); }}
                     title="Silenciar"
-                    className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-amber-200"
+                    className="grid h-6 w-6 place-items-center rounded-md text-mist/65 hover:bg-white/[0.06] hover:text-amber-200"
                   >
                     <VolumeX size={11} />
                   </button>
@@ -1264,7 +1264,7 @@ export function RoomView({
                         onClick={() => runModeration({ action: "promote", targetId: member.id }, `promote:${member.id}`, `#${member.username} agora é administração.`)}
                         disabled={busy("promote")}
                         title="Promover a administrador"
-                        className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-violet-200"
+                        className="grid h-6 w-6 place-items-center rounded-md text-mist/75 hover:bg-white/[0.06] hover:text-violet-200"
                       >
                         <Shield size={11} />
                       </button>
@@ -1273,7 +1273,7 @@ export function RoomView({
                         onClick={() => runModeration({ action: "demote", targetId: member.id }, `demote:${member.id}`, `#${member.username} não é mais administração.`)}
                         disabled={busy("demote")}
                         title="Remover administração"
-                        className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-amber-200"
+                        className="grid h-6 w-6 place-items-center rounded-md text-mist/65 hover:bg-white/[0.06] hover:text-amber-200"
                       >
                         <ShieldOff size={11} />
                       </button>
@@ -1281,14 +1281,14 @@ export function RoomView({
                     <button
                       onClick={() => setConfirm({ kind: "transfer", member })}
                       title="Transferir sala"
-                      className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-white/[0.06] hover:text-gold"
+                      className="grid h-6 w-6 place-items-center rounded-md text-mist/75 hover:bg-white/[0.06] hover:text-gold"
                     >
                       <Crown size={11} />
                     </button>
                     <button
                       onClick={() => setConfirm({ kind: "kick", member })}
                       title="Remover da sala"
-                      className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-rose-500/10 hover:text-rose-300"
+                      className="grid h-6 w-6 place-items-center rounded-md text-mist/75 hover:bg-rose-500/10 hover:text-rose-300"
                     >
                       <UserMinus size={11} />
                     </button>
@@ -1306,7 +1306,7 @@ export function RoomView({
                   }}
                   title="Banir da sala"
                   className={cn(
-                    "grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-rose-500/10 hover:text-rose-300",
+                    "grid h-6 w-6 place-items-center rounded-md text-mist/75 hover:bg-rose-500/10 hover:text-rose-300",
                     !isOwner && targetWarnings < 3 && "opacity-40"
                   )}
                 >
@@ -1317,7 +1317,7 @@ export function RoomView({
             <button
               onClick={() => setReportMember(member)}
               title="Denunciar membro"
-              className="grid h-6 w-6 place-items-center rounded-md text-mist/45 hover:bg-amber-500/10 hover:text-amber-200"
+              className="grid h-6 w-6 place-items-center rounded-md text-mist/65 hover:bg-amber-500/10 hover:text-amber-200"
             >
               <Flag size={11} />
             </button>
@@ -1331,7 +1331,7 @@ export function RoomView({
     <div className="space-y-5">
       {isOwner && moderation.joinRequests.length > 0 && (
         <section>
-          <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+          <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist/65">
             <UserPlus size={11} /> Pedidos de entrada ({moderation.joinRequests.length})
           </h4>
           <div className="space-y-2">
@@ -1343,21 +1343,21 @@ export function RoomView({
                     <Link href={`/profile/${request.username}`} className="block truncate text-[11px] font-semibold text-silver/85 hover:text-violet-200">
                       #{request.username}
                     </Link>
-                    <p className="text-[8px] text-mist/30">{timeAgo(request.created_at)}</p>
+                    <p className="text-[11px] text-mist/60">{timeAgo(request.created_at)}</p>
                   </div>
                 </div>
                 <div className="mt-2 flex gap-1.5">
                   <button
                     onClick={() => runModeration({ action: "respondJoin", requestId: request.id, accept: true }, `join:${request.id}`, "Entrada aprovada.")}
                     disabled={actionBusy === `join:${request.id}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500/15 py-1 text-[9px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500/15 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
                   >
                     <Check size={9} /> Aceitar
                   </button>
                   <button
                     onClick={() => runModeration({ action: "respondJoin", requestId: request.id, accept: false }, `join:${request.id}`, "Pedido recusado.")}
                     disabled={actionBusy === `join:${request.id}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-white/[0.04] py-1 text-[9px] text-mist hover:text-rose-300 disabled:opacity-50"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-white/[0.04] py-1 text-[11px] text-mist hover:text-rose-300 disabled:opacity-50"
                   >
                     <X size={9} /> Recusar
                   </button>
@@ -1369,17 +1369,17 @@ export function RoomView({
       )}
 
       <section>
-        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+        <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist/65">
           <AlertTriangle size={11} /> Advertências
         </h4>
         {moderation.warnings.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">Nenhuma advertência registrada.</p>
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">Nenhuma advertência registrada.</p>
         ) : (
           <div className="space-y-1.5">
             {moderation.warnings.slice(0, 10).map((warning) => (
               <div key={warning.id} className={cn("rounded-xl border p-2.5", warning.revoked_at ? "border-white/[0.04] bg-white/[0.01] opacity-60" : "border-amber-300/10 bg-amber-400/[0.03]")}>
                 <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 flex-1 text-[10px] leading-4 text-mist/65">
+                  <p className="min-w-0 flex-1 text-[11px] leading-4 text-mist/65">
                     <Link href={`/profile/${warning.target_username}`} className="font-semibold text-silver/85">#{warning.target_username}</Link>
                     {" — "}{warning.reason}
                   </p>
@@ -1388,13 +1388,13 @@ export function RoomView({
                       onClick={() => runModeration({ action: "revokeWarning", warningId: warning.id, reason: "Removida pelo proprietário." }, `revoke:${warning.id}`, "Advertência removida.")}
                       disabled={actionBusy === `revoke:${warning.id}`}
                       title="Remover advertência"
-                      className="shrink-0 rounded px-1.5 py-0.5 text-[8px] text-rose-300/60 hover:bg-rose-500/10 hover:text-rose-300"
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-rose-300/60 hover:bg-rose-500/10 hover:text-rose-300"
                     >
                       Revogar
                     </button>
                   )}
                 </div>
-                <p className="mt-1 text-[8px] text-mist/25">
+                <p className="mt-1 text-[11px] text-mist/55">
                   por #{warning.admin_username} · {formatDateTime(warning.created_at)}
                   {warning.revoked_at ? " · revogada" : ""}
                 </p>
@@ -1405,22 +1405,22 @@ export function RoomView({
       </section>
 
       <section>
-        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+        <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist/65">
           <VolumeX size={11} /> Silenciados
         </h4>
         {moderation.mutes.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">Ninguém está silenciado.</p>
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">Ninguém está silenciado.</p>
         ) : (
           <div className="space-y-1.5">
             {moderation.mutes.map((mute) => (
               <div key={mute.id} className="flex items-center gap-2 rounded-xl border border-white/[0.05] bg-white/[0.015] p-2.5">
                 <div className="min-w-0 flex-1">
-                  <Link href={`/profile/${mute.target_username}`} className="block truncate text-[10px] font-semibold text-silver/85">#{mute.target_username}</Link>
-                  <p className="text-[8px] text-mist/30">até {formatDateTime(mute.expires_at)} · por #{mute.muted_by_username}</p>
+                  <Link href={`/profile/${mute.target_username}`} className="block truncate text-[11px] font-semibold text-silver/90">#{mute.target_username}</Link>
+                  <p className="text-[11px] text-mist/60">até {formatDateTime(mute.expires_at)} · por #{mute.muted_by_username}</p>
                 </div>
                 <button
                   onClick={() => runModeration({ action: "unmute", targetId: mute.user_id }, `unmute:${mute.user_id}`, "Silenciamento removido.")}
-                  className="shrink-0 rounded px-1.5 py-0.5 text-[8px] text-emerald-300/60 hover:bg-emerald-500/10 hover:text-emerald-200"
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-emerald-300/80 hover:bg-emerald-500/10 hover:text-emerald-200"
                 >
                   Remover
                 </button>
@@ -1431,23 +1431,23 @@ export function RoomView({
       </section>
 
       <section>
-        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+        <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist/65">
           <Ban size={11} /> Banidos
         </h4>
         {moderation.bans.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">Nenhum banimento ativo.</p>
+          <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">Nenhum banimento ativo.</p>
         ) : (
           <div className="space-y-1.5">
             {moderation.bans.map((ban) => (
               <div key={ban.id} className="flex items-center gap-2 rounded-xl border border-rose-300/10 bg-rose-500/[0.03] p-2.5">
                 <div className="min-w-0 flex-1">
-                  <Link href={`/profile/${ban.target_username}`} className="block truncate text-[10px] font-semibold text-silver/85">#{ban.target_username}</Link>
-                  <p className="truncate text-[8px] text-mist/30">{ban.reason} · {ban.expires_at ? `até ${formatDateTime(ban.expires_at)}` : "permanente"}</p>
+                  <Link href={`/profile/${ban.target_username}`} className="block truncate text-[11px] font-semibold text-silver/90">#{ban.target_username}</Link>
+                  <p className="truncate text-[11px] text-mist/55">{ban.reason} · {ban.expires_at ? `até ${formatDateTime(ban.expires_at)}` : "permanente"}</p>
                 </div>
                 {isOwner && (
                   <button
                     onClick={() => runModeration({ action: "unban", targetId: ban.user_id }, `unban:${ban.user_id}`, "Banimento removido.")}
-                    className="shrink-0 rounded px-1.5 py-0.5 text-[8px] text-emerald-300/60 hover:bg-emerald-500/10 hover:text-emerald-200"
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-emerald-300/80 hover:bg-emerald-500/10 hover:text-emerald-200"
                   >
                     Desbanir
                   </button>
@@ -1459,20 +1459,20 @@ export function RoomView({
       </section>
 
       <section>
-        <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+        <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist/65">
           <Clock size={11} /> Histórico
         </h4>
         <div className="space-y-1">
           {moderation.logs.slice(0, 12).map((log) => (
-            <p key={log.id} className="flex items-baseline gap-1.5 text-[9px] text-mist/35">
-              <span className="shrink-0 font-mono text-[8px] text-violet-300/50">{log.action}</span>
+            <p key={log.id} className="flex items-baseline gap-1.5 text-[11px] text-mist/60">
+              <span className="shrink-0 font-mono text-[11px] text-violet-200/75">{log.action}</span>
               <span className="min-w-0 flex-1 truncate">
                 {log.target_username ? `#${log.target_username}` : "—"} · #{log.actor_username ?? "sistema"}
               </span>
-              <span className="shrink-0 text-mist/20">{timeAgo(log.created_at)}</span>
+              <span className="shrink-0 text-mist/50">{timeAgo(log.created_at)}</span>
             </p>
           ))}
-          {moderation.logs.length === 0 && <p className="text-[9px] text-mist/25">Nenhuma ação registrada.</p>}
+          {moderation.logs.length === 0 && <p className="text-[11px] text-mist/50">Nenhuma ação registrada.</p>}
         </div>
       </section>
     </div>
@@ -1483,8 +1483,8 @@ export function RoomView({
       <div className="border-b border-white/[0.06] px-3 pt-3">
         <div className="mb-2 flex items-center justify-between">
           <div>
-            <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mist/45">A sala</h3>
-            <p className="mt-0.5 text-[9px] text-mist/30">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/70">A sala</h3>
+            <p className="mt-0.5 text-[11px] text-mist/55">
               {members.length} membro{members.length === 1 ? "" : "s"} · {onlineMembers} online
             </p>
           </div>
@@ -1504,8 +1504,8 @@ export function RoomView({
               key={key}
               onClick={() => { setPanelTab(key); if (overlay) setPanelOpen(true); }}
               className={cn(
-                "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[9px] font-medium transition",
-                panelTab === key ? "bg-violet-500/15 text-violet-100" : "text-mist/40 hover:text-silver"
+                "flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium transition",
+                panelTab === key ? "bg-violet-500/15 text-violet-100" : "text-mist/65 hover:text-silver"
               )}
             >
               <Icon size={10} /> {label}
@@ -1520,25 +1520,25 @@ export function RoomView({
           <div className="space-y-2">
             <button
               onClick={openCreateSheet}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-violet-300/20 bg-violet-500/[0.04] px-3 py-2.5 text-[10px] font-medium text-violet-200/70 transition hover:bg-violet-500/[0.09]"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-violet-300/25 bg-violet-500/[0.06] px-3 py-2.5 text-[11px] font-medium text-violet-100/90 transition hover:bg-violet-500/[0.11]"
             >
               <Plus size={11} /> Criar minha ficha
             </button>
 
             <div className="relative">
-              <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mist/30" />
+              <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mist/55" />
               <input
                 value={sheetSearch}
                 onChange={(event) => setSheetSearch(event.target.value)}
                 placeholder="Buscar membro ou personagem..."
                 aria-label="Buscar fichas da sala"
-                className="w-full rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 pl-7 pr-7 text-[10px] text-silver placeholder:text-mist/30 transition focus:border-violet-300/25 focus:bg-white/[0.05] focus:outline-none"
+                className="w-full rounded-lg border border-white/[0.09] bg-white/[0.05] py-1.5 pl-7 pr-7 text-[11px] text-silver placeholder:text-mist/55 transition focus:border-violet-300/25 focus:bg-white/[0.07] focus:outline-none"
               />
               {sheetSearch && (
                 <button
                   onClick={() => setSheetSearch("")}
                   aria-label="Limpar busca de fichas"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-mist/30 transition hover:text-silver"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-mist/60 transition hover:text-silver"
                 >
                   <X size={10} />
                 </button>
@@ -1546,20 +1546,20 @@ export function RoomView({
             </div>
 
             {sheets.length > 0 && (
-              <p className="px-0.5 text-[8px] uppercase tracking-[0.14em] text-mist/30">
+              <p className="px-0.5 text-[11px] uppercase tracking-[0.14em] text-mist/55">
                 {sheetGroups.length} {sheetGroups.length === 1 ? "membro" : "membros"} · {visibleSheetCount} {visibleSheetCount === 1 ? "ficha" : "fichas"}
               </p>
             )}
 
             {sheets.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-6 text-center text-[10px] leading-relaxed text-mist/30">
+              <p className="rounded-xl border border-dashed border-white/[0.09] px-3 py-6 text-center text-[11px] leading-relaxed text-mist/55">
                 Nenhuma ficha visível ainda. Crie a sua para registrar seu personagem.
               </p>
             ) : sheetGroups.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/[0.07] px-3 py-6 text-center">
-                <SearchX size={16} className="mx-auto text-mist/25" />
-                <p className="mt-1.5 text-[10px] leading-relaxed text-mist/40">Nenhuma ficha encontrada para “{sheetSearch.trim()}”.</p>
-                <button onClick={() => setSheetSearch("")} className="mt-2 text-[9px] font-medium text-violet-300/80 transition hover:text-violet-200">
+                <SearchX size={16} className="mx-auto text-mist/55" />
+                <p className="mt-1.5 text-[11px] leading-relaxed text-mist/65">Nenhuma ficha encontrada para “{sheetSearch.trim()}”.</p>
+                <button onClick={() => setSheetSearch("")} className="mt-2 text-[11px] font-medium text-violet-300/80 transition hover:text-violet-200">
                   Limpar busca
                 </button>
               </div>
@@ -1587,20 +1587,20 @@ export function RoomView({
                         size="xs"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[10px] font-semibold text-silver/85">
+                        <span className="block truncate text-[11px] font-semibold text-silver/90">
                           <HighlightMatch text={head.username} term={sheetSearchTerm} />
-                          {isSelf && <span className="ml-1 text-[8px] font-normal text-violet-200/45">você</span>}
+                          {isSelf && <span className="ml-1 text-[11px] font-normal text-violet-200/70">você</span>}
                         </span>
                         {head.rpg_name && (
-                          <span className="block truncate text-[8px] text-mist/35">
+                          <span className="block truncate text-[11px] text-mist/60">
                             <HighlightMatch text={head.rpg_name} term={sheetSearchTerm} />
                           </span>
                         )}
                       </span>
-                      <span className="shrink-0 rounded-full bg-white/[0.04] px-1.5 py-0.5 text-[8px] text-mist/35" title={`${memberSheets.length} ficha(s)`}>
+                      <span className="shrink-0 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-mist/60" title={`${memberSheets.length} ficha(s)`}>
                         {memberSheets.length}
                       </span>
-                      <ChevronDown size={13} className={cn("shrink-0 text-mist/45 transition-transform", isOpen && "rotate-180")} />
+                      <ChevronDown size={13} className={cn("shrink-0 text-mist/65 transition-transform", isOpen && "rotate-180")} />
                     </button>
                     {isOpen && (
                       <div id={`sheet-group-${head.user_id}`} className="space-y-0.5 border-t border-white/[0.04] p-1.5">
@@ -1619,10 +1619,10 @@ export function RoomView({
                                 <BookOpenText size={10} className="shrink-0 text-ice/45" />
                               )}
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[10px] text-silver/80">
+                                <span className="block truncate text-[11px] text-silver/90">
                                   <HighlightMatch text={character} term={sheetSearchTerm} />
                                 </span>
-                                <span className="block truncate text-[8px] text-mist/30">
+                                <span className="block truncate text-[11px] text-mist/55">
                                   {sheet.name !== character ? `${sheet.name} · ` : ""}
                                   {sheet.room_id ? "nesta sala" : "todas as salas"} · {timeAgo(sheet.updated_at)}
                                 </span>
@@ -1645,23 +1645,23 @@ export function RoomView({
       <div className="space-y-1 border-t border-white/[0.06] p-2">
         {isOwner && (
           <>
-            <Button variant="ghost" className="w-full !justify-start !text-[10px]" onClick={openSettings}>
+            <Button variant="ghost" className="w-full !justify-start !text-[11px]" onClick={openSettings}>
               <Settings2 size={12} /> Configurações da sala
             </Button>
-            <Button variant="ghost" className="w-full !justify-start !text-[10px]" onClick={copyInvite}>
+            <Button variant="ghost" className="w-full !justify-start !text-[11px]" onClick={copyInvite}>
               <Link2 size={12} /> Copiar link de convite
             </Button>
           </>
         )}
-        <Button variant="ghost" className="w-full !justify-start !text-[10px]" onClick={() => setReportRoomOpen(true)}>
+        <Button variant="ghost" className="w-full !justify-start !text-[11px]" onClick={() => setReportRoomOpen(true)}>
           <Flag size={12} /> Denunciar sala
         </Button>
         {isOwner ? (
-          <Button variant="ghost" className="w-full !justify-start !text-[10px] !text-rose-300/70" onClick={() => setConfirm({ kind: "deleteRoom" })}>
+          <Button variant="ghost" className="w-full !justify-start !text-[11px] !text-rose-300/70" onClick={() => setConfirm({ kind: "deleteRoom" })}>
             <Trash2 size={12} /> Excluir sala
           </Button>
         ) : (
-          <Button variant="ghost" className="w-full !justify-start !text-[10px] !text-rose-300/70" onClick={() => setConfirm({ kind: "leave" })}>
+          <Button variant="ghost" className="w-full !justify-start !text-[11px] !text-rose-300/70" onClick={() => setConfirm({ kind: "leave" })}>
             <LogOut size={12} /> Sair da sala
           </Button>
         )}
@@ -1698,9 +1698,9 @@ export function RoomView({
 
           {room.cover_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={room.cover_url} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-white/15 object-cover" />
+            <img src={room.cover_url} alt="" className="hidden h-10 w-10 shrink-0 rounded-xl border border-white/15 object-cover sm:block" />
           ) : (
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/[0.06] font-display text-base text-violet-200/70">
+            <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/[0.06] font-display text-base text-violet-200/70 sm:grid">
               {room.name.slice(0, 1).toUpperCase()}
             </span>
           )}
@@ -1708,20 +1708,20 @@ export function RoomView({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h1 className="break-words font-display text-sm font-semibold leading-snug tracking-wide text-silver sm:truncate sm:text-base">{room.name}</h1>
-              <span className={cn("chip !gap-1 !px-1.5 !py-0.5 !text-[7px]", room.is_private ? "text-amber-200/70" : "text-emerald-200/70")}>
+              <span className={cn("chip !gap-1 !px-2 !py-0.5 !text-[9px]", room.is_private ? "text-amber-200/90" : "text-emerald-200/90")}>
                 {room.is_private ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
                 {room.is_private ? "Privada" : room.join_policy === "request" ? "Aprovação" : "Aberta"}
               </span>
-              {selfMember?.role && <span className="chip !px-1.5 !py-0.5 !text-[7px] text-violet-200/60">{roleLabel(selfMember.role)}</span>}
+              {selfMember?.role && <span className="chip !px-2 !py-0.5 !text-[9px] text-violet-200/85">{roleLabel(selfMember.role)}</span>}
             </div>
-            <p className="line-clamp-2 break-words text-[10px] text-mist/50 sm:truncate sm:text-[11px]">
+            <p className="line-clamp-2 break-words text-[12px] text-mist/80 sm:truncate sm:text-[13px]">
               {members.length} viajante{members.length === 1 ? "" : "s"} · {onlineMembers} online · por #{room.owner_username}
               {room.description ? ` · ${room.description}` : ""}
             </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <IconButton label={favorite ? "Remover dos favoritos" : "Favoritar sala"} onClick={toggleFavorite} disabled={favoriteBusy}>
+            <IconButton label={favorite ? "Remover dos favoritos" : "Favoritar sala"} onClick={toggleFavorite} disabled={favoriteBusy} className="hidden sm:inline-grid">
               <Star size={15} className={favorite ? "fill-gold text-gold" : ""} />
             </IconButton>
             <IconButton label="Sub-salas" onClick={() => setSubroomsOpen(true)} className="hidden sm:inline-grid">
@@ -1744,7 +1744,7 @@ export function RoomView({
             )}
             <button
               onClick={() => setPanelOpen(true)}
-              className="flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.035] px-3 py-1.5 text-[10px] text-mist transition hover:text-silver xl:hidden"
+              className="flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.035] px-3 py-1.5 text-[11px] text-mist transition hover:text-silver xl:hidden"
             >
               <Users size={13} /> {members.length}
             </button>
@@ -1762,10 +1762,10 @@ export function RoomView({
             onClick={() => switchSubroom(null)}
             aria-pressed={!activeSubroomId}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] transition",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition",
               !activeSubroomId
                 ? "border-violet-300/25 bg-violet-500/15 text-violet-100"
-                : "border-white/[0.07] bg-white/[0.02] text-mist/45 hover:text-silver"
+                : "border-white/[0.07] bg-white/[0.04] text-mist/70 hover:text-silver"
             )}
           >
             <MessageCircle size={11} /> Sala principal
@@ -1778,10 +1778,10 @@ export function RoomView({
               aria-pressed={activeSubroomId === subroom.id}
               title={subroom.description || subroom.name}
               className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] transition",
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition",
                 activeSubroomId === subroom.id
                   ? "border-violet-300/25 bg-violet-500/15 text-violet-100"
-                  : "border-white/[0.07] bg-white/[0.02] text-mist/45 hover:text-silver"
+                  : "border-white/[0.07] bg-white/[0.02] text-mist/75 hover:text-silver"
               )}
             >
               {subroom.image_url ? (
@@ -1796,7 +1796,7 @@ export function RoomView({
           <button
             type="button"
             onClick={openSubroomModal}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-violet-300/25 bg-violet-500/[0.04] px-2.5 py-1 text-[10px] text-violet-200/70 transition hover:bg-violet-500/[0.1]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-violet-300/25 bg-violet-500/[0.04] px-2.5 py-1 text-[11px] text-violet-200/70 transition hover:bg-violet-500/[0.1]"
           >
             <Plus size={11} /> <span className="hidden sm:inline">Nova sub-sala</span>
             <span className="sm:hidden">Sub-sala</span>
@@ -1805,7 +1805,7 @@ export function RoomView({
             <button
               type="button"
               onClick={() => setSubroomsOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/20 bg-amber-400/[0.06] px-2.5 py-1 text-[10px] text-amber-200/75 transition hover:bg-amber-400/[0.12]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/20 bg-amber-400/[0.06] px-2.5 py-1 text-[11px] text-amber-200/75 transition hover:bg-amber-400/[0.12]"
             >
               <Clock size={11} /> {pendingSubrooms.length} pendente{pendingSubrooms.length === 1 ? "" : "s"}
             </button>
@@ -1814,7 +1814,7 @@ export function RoomView({
             <button
               type="button"
               onClick={() => setSubroomsOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/20 bg-amber-400/[0.06] px-2.5 py-1 text-[10px] text-amber-200/75 transition hover:bg-amber-400/[0.12]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/20 bg-amber-400/[0.06] px-2.5 py-1 text-[11px] text-amber-200/75 transition hover:bg-amber-400/[0.12]"
             >
               <Clock size={11} /> {myPendingSubrooms.length} aguardando
             </button>
@@ -1824,7 +1824,7 @@ export function RoomView({
             onClick={() => setSubroomsOpen(true)}
             aria-label="Gerenciar sub-salas"
             title="Gerenciar sub-salas"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-white/[0.07] bg-white/[0.02] text-mist/40 transition hover:text-silver sm:hidden"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-white/[0.07] bg-white/[0.02] text-mist/70 transition hover:text-silver sm:hidden"
           >
             <Layers size={12} />
           </button>
@@ -1847,10 +1847,10 @@ export function RoomView({
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 truncate text-[11px] font-semibold text-silver">
                     {activeSubroom.name}
-                    <span className="rounded bg-violet-500/15 px-1 py-0.5 text-[7px] font-medium uppercase tracking-wider text-violet-200/60">sub-sala</span>
+                    <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-violet-200/85">sub-sala</span>
                   </p>
                   {activeSubroom.description && (
-                    <p className="line-clamp-1 text-[9px] leading-4 text-mist/40">{activeSubroom.description}</p>
+                    <p className="line-clamp-1 text-[11px] leading-4 text-mist/70">{activeSubroom.description}</p>
                   )}
                 </div>
                 {activeSubroom.description && (
@@ -1858,7 +1858,7 @@ export function RoomView({
                     type="button"
                     onClick={() => setSubroomGuide(activeSubroom)}
                     title="Ler o guia da sub-sala"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[9px] text-mist/55 transition hover:text-silver"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-mist/55 transition hover:text-silver"
                   >
                     <BookOpenText size={10} /> Guia
                   </button>
@@ -1868,7 +1868,7 @@ export function RoomView({
                     type="button"
                     onClick={() => setSubroomDeleteTarget(activeSubroom)}
                     title="Excluir sub-sala"
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-rose-500/10 hover:text-rose-300"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/65 transition hover:bg-rose-500/10 hover:text-rose-300"
                   >
                     <Trash2 size={12} />
                   </button>
@@ -1876,7 +1876,7 @@ export function RoomView({
                 <button
                   type="button"
                   onClick={() => switchSubroom(null)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[9px] text-mist/55 transition hover:text-silver"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-mist/55 transition hover:text-silver"
                 >
                   <ArrowLeft size={10} /> Principal
                 </button>
@@ -1906,7 +1906,7 @@ export function RoomView({
                   <button
                     onClick={loadOlder}
                     disabled={loadingOlder}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#070a14]/70 px-3 py-1.5 text-[10px] text-mist/55 transition hover:text-silver disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#070a14]/70 px-3 py-1.5 text-[11px] text-mist/75 transition hover:text-silver disabled:opacity-50"
                   >
                     {loadingOlder ? <Loader2 size={11} className="animate-spin" /> : null}
                     {loadingOlder ? "Carregando..." : "Carregar mensagens anteriores"}
@@ -1917,7 +1917,7 @@ export function RoomView({
               {loadingSubroom && (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
                   <Loader2 size={22} className="animate-spin text-violet-300/60" />
-                  <p className="mt-3 text-[11px] text-mist/40">Abrindo {activeSubroom ? `“${activeSubroom.name}”` : "a sala principal"}...</p>
+                  <p className="mt-3 text-[12px] text-mist/65">Abrindo {activeSubroom ? `“${activeSubroom.name}”` : "a sala principal"}...</p>
                 </div>
               )}
 
@@ -1929,14 +1929,14 @@ export function RoomView({
                   <h2 className="mt-4 font-display text-lg text-silver">
                     {activeSubroom ? "Uma nova câmara" : "O primeiro capítulo"}
                   </h2>
-                  <p className="mt-1 max-w-sm text-sm text-mist/45">
+                  <p className="mt-1 max-w-sm text-sm text-mist/70">
                     {activeSubroom
                       ? `Nenhuma palavra foi dita em “${activeSubroom.name}” ainda. Comece a conversa deste espaço.`
                       : `Nenhuma palavra foi dita em “${room.name}” ainda. Apresente seu personagem e comece a crônica.`}
                   </p>
                   <button
                     onClick={() => composerRef.current?.focus()}
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-violet-300/20 bg-violet-500/[0.08] px-3.5 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-500/15"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-violet-300/25 bg-violet-500/[0.10] px-3.5 py-1.5 text-[12px] text-violet-100 transition hover:bg-violet-500/15"
                   >
                     <MessageCircle size={12} /> Escrever a primeira mensagem
                   </button>
@@ -1952,12 +1952,12 @@ export function RoomView({
                     <div key={message.id}>
                       {isNewDay && (
                         <div className="flex items-center gap-3 py-5">
-                          <span className="h-px flex-1 bg-white/[0.05]" />
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mist/45">{dayLabel(message.created_at)}</span>
-                          <span className="h-px flex-1 bg-white/[0.05]" />
+                          <span className="h-px flex-1 bg-white/[0.10]" />
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/70">{dayLabel(message.created_at)}</span>
+                          <span className="h-px flex-1 bg-white/[0.10]" />
                         </div>
                       )}
-                      <p className="py-1 text-center text-[11px] italic text-mist/45">{message.content}</p>
+                      <p className="py-1 text-center text-[12px] italic text-mist/70">{message.content}</p>
                     </div>
                   );
                 }
@@ -1968,9 +1968,9 @@ export function RoomView({
                   <div key={message.id}>
                     {isNewDay && (
                       <div className="flex items-center gap-3 py-5">
-                        <span className="h-px flex-1 bg-white/[0.05]" />
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mist/45">{dayLabel(message.created_at)}</span>
-                        <span className="h-px flex-1 bg-white/[0.05]" />
+                        <span className="h-px flex-1 bg-white/[0.10]" />
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mist/70">{dayLabel(message.created_at)}</span>
+                        <span className="h-px flex-1 bg-white/[0.10]" />
                       </div>
                     )}
                     <div className={cn("group/message flex gap-2.5", isNewDay ? "mt-1" : "")}>
@@ -1988,22 +1988,22 @@ export function RoomView({
                       <div className="min-w-0 max-w-[88%] sm:max-w-[76%]">
                         {!grouped && (
                           <div className="mb-1 flex flex-wrap items-baseline gap-2">
-                            <Link href={`/profile/${message.username}`} className="text-[12px] font-semibold text-silver hover:text-violet-200">
+                            <Link href={`/profile/${message.username}`} className="text-[13px] font-semibold text-silver hover:text-violet-200">
                               #{message.username}
                             </Link>
                             {member && (
                               <span className={cn(
-                                "text-[9px] uppercase tracking-wider",
-                                member.role === "owner" ? "text-gold/75" : member.role === "admin" ? "text-violet-300/75" : "text-mist/45"
+                                "text-[11px] uppercase tracking-wider",
+                                member.role === "owner" ? "text-gold/90" : member.role === "admin" ? "text-violet-200/85" : "text-mist/60"
                               )}>
                                 {roleLabel(member.role)}
                               </span>
                             )}
-                            <span className="text-[9px] text-mist/40">{formatTime(message.created_at)}</span>
+                            <span className="text-[11px] text-mist/60">{formatTime(message.created_at)}</span>
                             {message.kind !== "text" && (
                               <span className={cn(
-                                "rounded px-1 text-[8px] font-semibold uppercase tracking-wider",
-                                message.kind === "ic" ? "bg-violet-500/10 text-violet-200/60" : "bg-white/[0.05] text-mist/40"
+                                "rounded px-1 text-[11px] font-semibold uppercase tracking-wider",
+                                message.kind === "ic" ? "bg-violet-500/15 text-violet-100/90" : "bg-white/[0.08] text-mist/60"
                               )}>
                                 {kindLabel(message.kind)}
                               </span>
@@ -2013,13 +2013,13 @@ export function RoomView({
                         {message.titles && message.titles.length > 0 && !deleted && (
                           <div className="mb-1 flex flex-wrap gap-x-2 gap-y-0.5">
                             {message.titles.map((title) => (
-                              <StyledTitle key={title.user_title_id ?? title.id} title={title} className="!text-[10px]" />
+                              <StyledTitle key={title.user_title_id ?? title.id} title={title} className="!text-[11px]" />
                             ))}
                           </div>
                         )}
 
                         {deleted ? (
-                          <div className="inline-block rounded-2xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-2 text-[12px] italic text-mist/50">
+                          <div className="inline-block rounded-2xl border border-white/[0.08] bg-white/[0.035] px-3.5 py-2 text-[13px] italic text-mist/65">
                             Mensagem removida
                           </div>
                         ) : editingId === message.id ? (
@@ -2032,13 +2032,13 @@ export function RoomView({
                               autoFocus
                             />
                             <div className="mt-2 flex justify-end gap-1.5">
-                              <button onClick={() => setEditingId(null)} className="rounded-lg px-2.5 py-1 text-[10px] text-mist/50 hover:text-silver">
+                              <button onClick={() => setEditingId(null)} className="rounded-lg px-2.5 py-1 text-[11px] text-mist/50 hover:text-silver">
                                 Cancelar
                               </button>
                               <button
                                 onClick={() => saveEdit(message)}
                                 disabled={savingEdit}
-                                className="inline-flex items-center gap-1 rounded-lg bg-violet-500 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-violet-400 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-lg bg-violet-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-400 disabled:opacity-50"
                               >
                                 {savingEdit ? <Loader2 size={10} className="animate-spin" /> : <Save size={10} />} Salvar
                               </button>
@@ -2047,18 +2047,18 @@ export function RoomView({
                         ) : (
                           <div
                             className={cn(
-                              "rounded-2xl border px-3.5 py-2 text-[14px] leading-relaxed",
+                              "rounded-2xl border px-3.5 py-2 text-[15px] leading-relaxed",
                               message.kind === "ic"
-                                ? "border-violet-300/20 bg-gradient-to-br from-violet-500/[0.12] to-indigo-500/[0.06] font-accent text-[15px] italic text-silver"
+                                ? "border-violet-300/25 bg-[#171329]/90 bg-gradient-to-br from-violet-500/20 to-indigo-500/10 font-accent text-[16px] italic text-silver"
                                 : message.kind === "ooc"
-                                  ? "border-white/[0.05] bg-black/20 font-mono text-[13px] text-mist/85"
-                                  : "border-white/[0.06] bg-white/[0.045] text-silver/90",
+                                  ? "border-white/[0.10] bg-[#101522]/90 font-mono text-[14px] text-silver/90"
+                                  : "border-white/[0.10] bg-[#141a2c]/95 font-medium text-silver",
                               grouped ? "rounded-tl-md" : "",
                               message.is_highlighted && "ring-1 ring-gold/30 shadow-[0_0_24px_-12px_rgba(212,175,55,.5)]"
                             )}
                           >
                             {message.is_highlighted && (
-                              <span className="mb-1 flex items-center gap-1 text-[8px] uppercase tracking-wider text-gold/60">
+                              <span className="mb-1 flex items-center gap-1 text-[11px] uppercase tracking-wider text-gold/60">
                                 <Star size={8} className="fill-gold/40" /> Destacada
                               </span>
                             )}
@@ -2076,7 +2076,7 @@ export function RoomView({
                         )}
 
                         {!deleted && editingId !== message.id && (
-                          <div className="mt-0.5 flex items-center gap-1 text-[9px] text-mist/40 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+                          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-mist/55 opacity-0 transition group-hover/message:opacity-100 group-focus-within/message:opacity-100">
                             {message.edited_at && <span className="mr-0.5">editada</span>}
                             {own && (
                               <button
@@ -2127,7 +2127,7 @@ export function RoomView({
           </div>
 
           {muted && (
-            <div className="flex items-center gap-2 border-t border-amber-300/10 bg-amber-500/[0.05] px-4 py-2 text-[10px] text-amber-200/70">
+            <div className="flex items-center gap-2 border-t border-amber-300/10 bg-amber-500/[0.05] px-4 py-2 text-[11px] text-amber-200/70">
               <VolumeX size={11} /> Você está silenciado nesta sala
               {mutedUntil ? ` até ${formatDateTime(mutedUntil)}` : ""}. Ainda pode ler o que acontece.
             </div>
@@ -2139,8 +2139,8 @@ export function RoomView({
                 <div className="mb-2 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={image} alt="Prévia da imagem" className="h-14 w-14 rounded-lg object-cover" />
-                  <span className="flex-1 text-[10px] text-mist/45">Imagem pronta para envio</span>
-                  <button onClick={() => setImage(null)} className="grid h-7 w-7 place-items-center rounded-full text-mist/45 hover:bg-white/[0.06] hover:text-silver" aria-label="Remover imagem">
+                  <span className="flex-1 text-[11px] text-mist/70">Imagem pronta para envio</span>
+                  <button onClick={() => setImage(null)} className="grid h-7 w-7 place-items-center rounded-full text-mist/70 hover:bg-white/[0.06] hover:text-silver" aria-label="Remover imagem">
                     <X size={13} />
                   </button>
                 </div>
@@ -2156,20 +2156,20 @@ export function RoomView({
                     key={option.key}
                     onClick={() => setKind(option.key)}
                     className={cn(
-                      "rounded-md px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider transition",
+                      "rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-wider transition",
                       kind === option.key
                         ? option.key === "ic"
                           ? "bg-violet-500/20 text-violet-100"
                           : option.key === "ooc"
-                            ? "bg-white/[0.08] text-silver"
-                            : "bg-gold/15 text-gold/80"
-                        : "text-mist/30 hover:text-silver"
+                            ? "bg-white/[0.10] text-silver"
+                            : "bg-gold/15 text-gold/90"
+                        : "text-mist/60 hover:text-silver"
                     )}
                   >
                     {option.label}
                   </button>
                 ))}
-                <span className="ml-1 text-[8px] text-mist/20">
+                <span className="ml-1 text-[11px] text-mist/55">
                   {kind === "ic" ? "Ações e falas no personagem" : kind === "ooc" ? "Conversa fora do personagem" : "Mensagem comum"}
                 </span>
               </div>
@@ -2209,7 +2209,7 @@ export function RoomView({
                             ? "Converse fora do personagem..."
                             : "Escreva para a sala..."
                   }
-                  className="field max-h-32 min-h-[42px] flex-1 resize-none !py-2.5 !text-[13px] disabled:opacity-50"
+                  className="field max-h-32 min-h-[44px] flex-1 resize-none !py-2.5 !text-[14px] disabled:opacity-50"
                   aria-label="Escreva uma mensagem"
                 />
                 <button
@@ -2221,7 +2221,7 @@ export function RoomView({
                   {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 </button>
               </div>
-              <p className="mt-1 hidden text-right text-[9px] text-mist/20 sm:block">Enter envia · Shift + Enter quebra a linha</p>
+              <p className="mt-1 hidden text-right text-[11px] text-mist/50 sm:block">Enter envia · Shift + Enter quebra a linha</p>
             </div>
           </div>
         </div>
@@ -2243,7 +2243,7 @@ export function RoomView({
         size="lg"
         footer={
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-mist/35">
+            <p className="text-[11px] text-mist/65">
               {activeSubrooms.length} ativa{activeSubrooms.length === 1 ? "" : "s"}
               {isOwner && pendingSubrooms.length > 0 ? ` · ${pendingSubrooms.length} pendente${pendingSubrooms.length === 1 ? "" : "s"}` : ""}
             </p>
@@ -2261,7 +2261,7 @@ export function RoomView({
             <div className="rounded-xl border border-dashed border-white/[0.08] px-4 py-10 text-center">
               <DoorOpen size={24} className="mx-auto text-violet-300/35" />
               <p className="mt-2 text-[12px] font-medium text-silver/80">Nenhuma sub-sala ainda</p>
-              <p className="mx-auto mt-1 max-w-sm text-[10px] leading-relaxed text-mist/40">
+              <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-mist/70">
                 Crie espaços como “Jardim de trás”, “Cozinha” ou “Quartos”. Cada um tem seu próprio chat e guia.
               </p>
               <Button onClick={openSubroomModal} className="mt-3 !text-xs">
@@ -2271,11 +2271,11 @@ export function RoomView({
           ) : (
             <>
               <section>
-                <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+                <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist/65">
                   <DoorOpen size={11} /> Ativas
                 </h4>
                 {activeSubrooms.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[10px] text-mist/30">
+                  <p className="rounded-xl border border-dashed border-white/[0.07] px-3 py-4 text-center text-[11px] text-mist/55">
                     Nenhuma sub-sala ativa.
                   </p>
                 ) : (
@@ -2292,7 +2292,7 @@ export function RoomView({
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[12px] font-semibold text-silver/90">{subroom.name}</p>
-                          <p className="truncate text-[9px] text-mist/35">
+                          <p className="truncate text-[11px] text-mist/65">
                             por #{subroom.created_by_username}
                             {subroom.description ? ` · ${subroom.description}` : ""}
                           </p>
@@ -2301,7 +2301,7 @@ export function RoomView({
                           type="button"
                           onClick={() => setSubroomGuide(subroom)}
                           title="Ver guia da sub-sala"
-                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-white/[0.06] hover:text-silver"
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/65 transition hover:bg-white/[0.06] hover:text-silver"
                         >
                           <BookOpenText size={12} />
                         </button>
@@ -2309,7 +2309,7 @@ export function RoomView({
                           type="button"
                           onClick={() => switchSubroom(subroom.id)}
                           className={cn(
-                            "shrink-0 rounded-full border px-2.5 py-1 text-[9px] transition",
+                            "shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition",
                             activeSubroomId === subroom.id
                               ? "border-violet-300/20 bg-violet-500/10 text-violet-200/70"
                               : "border-white/10 bg-white/[0.03] text-mist/60 hover:text-silver"
@@ -2322,7 +2322,7 @@ export function RoomView({
                             type="button"
                             onClick={() => setSubroomDeleteTarget(subroom)}
                             title="Excluir sub-sala"
-                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-rose-500/10 hover:text-rose-300"
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/65 transition hover:bg-rose-500/10 hover:text-rose-300"
                           >
                             <Trash2 size={12} />
                           </button>
@@ -2335,7 +2335,7 @@ export function RoomView({
 
               {isOwner && pendingSubrooms.length > 0 && (
                 <section>
-                  <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-200/50">
+                  <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-200/50">
                     <Clock size={11} /> Pedidos aguardando aprovação ({pendingSubrooms.length})
                   </h4>
                   <div className="space-y-2">
@@ -2352,11 +2352,11 @@ export function RoomView({
                           )}
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[12px] font-semibold text-silver/90">{subroom.name}</p>
-                            <p className="text-[9px] text-mist/35">
+                            <p className="text-[11px] text-mist/65">
                               pedido de <Link href={`/profile/${subroom.created_by_username}`} className="text-violet-200/60 hover:text-violet-100">#{subroom.created_by_username}</Link> · {timeAgo(subroom.created_at)}
                             </p>
                             {subroom.description && (
-                              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-mist/50">{subroom.description}</p>
+                              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[11px] leading-4 text-mist/50">{subroom.description}</p>
                             )}
                           </div>
                         </div>
@@ -2369,21 +2369,21 @@ export function RoomView({
                             type="button"
                             onClick={() => runSubroomAction("approve", subroom)}
                             disabled={subroomActionBusy === `approve:${subroom.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[9px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
                           >
                             {subroomActionBusy === `approve:${subroom.id}` ? <Loader2 size={9} className="animate-spin" /> : <Check size={9} />} Aprovar
                           </button>
                           <button
                             type="button"
                             onClick={() => { setSubroomRejectTarget(subroom); setSubroomRejectReason(""); }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] px-2.5 py-1 text-[9px] text-mist transition hover:text-amber-200"
+                            className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] px-2.5 py-1 text-[11px] text-mist transition hover:text-amber-200"
                           >
                             <X size={9} /> Recusar
                           </button>
                           <button
                             type="button"
                             onClick={() => setSubroomDeleteTarget(subroom)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[9px] text-rose-300/60 transition hover:bg-rose-500/10 hover:text-rose-300"
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] text-rose-300/60 transition hover:bg-rose-500/10 hover:text-rose-300"
                           >
                             <Trash2 size={9} /> Excluir
                           </button>
@@ -2396,7 +2396,7 @@ export function RoomView({
 
               {ownSubroomRequests.length > 0 && (
                 <section>
-                  <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mist/40">
+                  <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist/65">
                     <Clock size={11} /> Meus pedidos
                   </h4>
                   <div className="space-y-2">
@@ -2405,12 +2405,12 @@ export function RoomView({
                         <div className="flex items-center gap-2">
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[11px] font-semibold text-silver/85">{subroom.name}</p>
-                            <p className="text-[8px] text-mist/30">
+                            <p className="text-[11px] text-mist/60">
                               {subroom.status === "pending" ? "Aguardando aprovação do proprietário" : "Pedido recusado"}
                               {subroom.rejection_reason ? ` · ${subroom.rejection_reason}` : ""}
                             </p>
                           </div>
-                          <span className={cn("chip shrink-0 !px-2 !py-0.5 !text-[8px]", subroom.status === "pending" ? "text-amber-200/70" : "text-rose-300/60")}>
+                          <span className={cn("chip shrink-0 !px-2 !py-0.5 !text-[11px]", subroom.status === "pending" ? "text-amber-200/70" : "text-rose-300/60")}>
                             {subroom.status === "pending" ? "Pendente" : "Recusada"}
                           </span>
                           <button
@@ -2418,7 +2418,7 @@ export function RoomView({
                             onClick={() => runSubroomAction("cancel", subroom)}
                             disabled={subroomActionBusy === `cancel:${subroom.id}`}
                             title={subroom.status === "pending" ? "Cancelar pedido" : "Remover pedido"}
-                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/35 transition hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mist/65 transition hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
                           >
                             {subroomActionBusy === `cancel:${subroom.id}` ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
                           </button>
@@ -2455,7 +2455,7 @@ export function RoomView({
       >
         <div className="space-y-4">
           {!canCreateSubroomDirect && (
-            <p className="rounded-xl border border-amber-300/15 bg-amber-400/[0.05] p-3 text-[10px] leading-relaxed text-amber-200/70">
+            <p className="rounded-xl border border-amber-300/15 bg-amber-400/[0.05] p-3 text-[11px] leading-relaxed text-amber-200/70">
               Membros comuns podem propor sub-salas. O proprietário recebe o pedido e decide se aprova, recusa ou exclui.
             </p>
           )}
@@ -2471,7 +2471,7 @@ export function RoomView({
               className="field"
               placeholder="Ex.: Jardim de trás, Cozinha, Quartos..."
             />
-            <p className="mt-1.5 text-right text-[10px] text-mist/30">{subroomName.length}/60</p>
+            <p className="mt-1.5 text-right text-[11px] text-mist/60">{subroomName.length}/60</p>
           </div>
 
           <div>
@@ -2484,7 +2484,7 @@ export function RoomView({
               className="field min-h-24 resize-y"
               placeholder="Descreva o espaço, o que acontece aqui e como os personagens podem interagir."
             />
-            <p className="mt-1.5 text-right text-[10px] text-mist/30">{subroomDescription.length}/1200</p>
+            <p className="mt-1.5 text-right text-[11px] text-mist/60">{subroomDescription.length}/1200</p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
@@ -2495,7 +2495,7 @@ export function RoomView({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={subroomImage} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="grid h-full w-full place-items-center text-mist/25"><ImagePlus size={20} /></span>
+                  <span className="grid h-full w-full place-items-center text-mist/55"><ImagePlus size={20} /></span>
                 )}
                 {uploadingSubroom === "image" && (
                   <span className="absolute inset-0 grid place-items-center bg-[#070a14]/60"><Loader2 size={16} className="animate-spin text-violet-200" /></span>
@@ -2513,12 +2513,12 @@ export function RoomView({
                   type="button"
                   onClick={() => subroomImageInput.current?.click()}
                   disabled={Boolean(uploadingSubroom)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
                 >
                   <ImagePlus size={9} /> Enviar
                 </button>
                 {subroomImage && (
-                  <button type="button" onClick={() => setSubroomImage(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[9px] text-mist/50 hover:text-rose-300">
+                  <button type="button" onClick={() => setSubroomImage(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-mist/50 hover:text-rose-300">
                     Limpar
                   </button>
                 )}
@@ -2532,7 +2532,7 @@ export function RoomView({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={subroomCover} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="grid h-full w-full place-items-center text-[10px] text-mist/30">Sem capa</span>
+                  <span className="grid h-full w-full place-items-center text-[11px] text-mist/60">Sem capa</span>
                 )}
                 {uploadingSubroom === "cover" && (
                   <span className="absolute inset-0 grid place-items-center bg-[#070a14]/60"><Loader2 size={18} className="animate-spin text-violet-200" /></span>
@@ -2550,17 +2550,17 @@ export function RoomView({
                   type="button"
                   onClick={() => subroomCoverInput.current?.click()}
                   disabled={Boolean(uploadingSubroom)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
                 >
                   <ImagePlus size={9} /> Enviar capa
                 </button>
                 {subroomCover && (
-                  <button type="button" onClick={() => setSubroomCover(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[9px] text-mist/50 hover:text-rose-300">
+                  <button type="button" onClick={() => setSubroomCover(null)} className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-mist/50 hover:text-rose-300">
                     Limpar
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-[9px] leading-relaxed text-mist/30">A capa aparece ao fundo do chat desta sub-sala.</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-mist/60">A capa aparece ao fundo do chat desta sub-sala.</p>
             </div>
           </div>
         </div>
@@ -2595,7 +2595,7 @@ export function RoomView({
               )}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-silver">{subroomGuide.name}</p>
-                <p className="text-[10px] text-mist/35">
+                <p className="text-[11px] text-mist/65">
                   por #{subroomGuide.created_by_username} · {formatDateTime(subroomGuide.created_at)}
                 </p>
               </div>
@@ -2677,19 +2677,19 @@ export function RoomView({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={sCover} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="grid h-full w-full place-items-center text-[10px] text-mist/30">Sem capa</span>
+                  <span className="grid h-full w-full place-items-center text-[11px] text-mist/60">Sem capa</span>
                 )}
               </div>
               <div className="flex gap-1.5">
                 <button
                   onClick={() => coverInput.current?.click()}
                   disabled={uploadingSetting === "cover"}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[11px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
                 >
                   {uploadingSetting === "cover" ? <Loader2 size={10} className="animate-spin" /> : <ImagePlus size={10} />} Enviar
                 </button>
                 {sCover && (
-                  <button onClick={() => setSCover(null)} className="rounded-lg border border-white/10 px-2 py-1.5 text-[9px] text-mist/50 hover:text-rose-300">
+                  <button onClick={() => setSCover(null)} className="rounded-lg border border-white/10 px-2 py-1.5 text-[11px] text-mist/50 hover:text-rose-300">
                     Limpar
                   </button>
                 )}
@@ -2722,7 +2722,7 @@ export function RoomView({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={sBackground} alt="" className="h-full w-full object-cover" style={{ objectPosition: sPosition }} />
               ) : (
-                <span className="grid h-full w-full place-items-center text-[10px] text-mist/30">Sem imagem de fundo</span>
+                <span className="grid h-full w-full place-items-center text-[11px] text-mist/60">Sem imagem de fundo</span>
               )}
               <span className="pointer-events-none absolute inset-0 bg-[#070a14]" style={{ opacity: sOverlay / 110 }} />
             </div>
@@ -2730,12 +2730,12 @@ export function RoomView({
               <button
                 onClick={() => backgroundInput.current?.click()}
                 disabled={uploadingSetting === "background"}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[9px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-silver hover:bg-white/[0.08] disabled:opacity-50"
               >
                 {uploadingSetting === "background" ? <Loader2 size={10} className="animate-spin" /> : <ImagePlus size={10} />} Enviar fundo
               </button>
               {sBackground && (
-                <button onClick={() => setSBackground(null)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[9px] text-mist/50 hover:text-rose-300">
+                <button onClick={() => setSBackground(null)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-mist/50 hover:text-rose-300">
                   Limpar
                 </button>
               )}
@@ -2745,7 +2745,7 @@ export function RoomView({
               </div>
               <div>
                 <label className="field-label" htmlFor="bg-position">Posição</label>
-                <select id="bg-position" value={sPosition} onChange={(event) => setSPosition(event.target.value)} className="field w-28 !py-1.5 !text-[10px]">
+                <select id="bg-position" value={sPosition} onChange={(event) => setSPosition(event.target.value)} className="field w-28 !py-1.5 !text-[11px]">
                   <option value="center">Centro</option>
                   <option value="top">Topo</option>
                   <option value="bottom">Base</option>
@@ -2788,11 +2788,11 @@ export function RoomView({
 
           <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
             <p className="field-label">Identificação e convite</p>
-            <div className="mt-1 space-y-1 text-[10px] text-mist/45">
+            <div className="mt-1 space-y-1 text-[11px] text-mist/75">
               <p>ID público: <span className="font-mono text-silver/70">{room.public_id}</span></p>
               <p className="truncate">Link de convite: <span className="font-mono text-violet-300/60">{room.invite_code}</span></p>
             </div>
-            <button onClick={copyInvite} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[9px] text-silver hover:bg-white/[0.08]">
+            <button onClick={copyInvite} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-silver hover:bg-white/[0.08]">
               <Copy size={10} /> Copiar link
             </button>
           </div>
@@ -2827,8 +2827,8 @@ export function RoomView({
             autoFocus
           />
           <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
-            <p className="text-[10px] text-mist/40">Também pode compartilhar o link direto:</p>
-            <button onClick={copyInvite} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-500/[0.08] px-2.5 py-1.5 text-[9px] text-violet-200 hover:bg-violet-500/15">
+            <p className="text-[11px] text-mist/70">Também pode compartilhar o link direto:</p>
+            <button onClick={copyInvite} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-500/[0.08] px-2.5 py-1.5 text-[11px] text-violet-200 hover:bg-violet-500/15">
               <Link2 size={10} /> Copiar link de convite
             </button>
           </div>
@@ -2864,7 +2864,7 @@ export function RoomView({
               <span className="flex items-center gap-1.5 text-[11px] font-medium text-silver">
                 <LockKeyhole size={11} className="text-ice/60" /> Apenas nesta sala
               </span>
-              <span className="mt-0.5 block text-[9px] leading-relaxed text-mist/40">Visível somente para os membros desta sala.</span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-mist/70">Visível somente para os membros desta sala.</span>
             </label>
             <label
               className={cn(
@@ -2876,7 +2876,7 @@ export function RoomView({
               <span className="flex items-center gap-1.5 text-[11px] font-medium text-silver">
                 <Globe2 size={11} className="text-ice/60" /> Pública para todas as salas
               </span>
-              <span className="mt-0.5 block text-[9px] leading-relaxed text-mist/40">Aparece no seu perfil e nas fichas de todas as salas.</span>
+              <span className="mt-0.5 block text-[11px] leading-relaxed text-mist/70">Aparece no seu perfil e nas fichas de todas as salas.</span>
             </label>
           </div>
           <div>
@@ -2949,17 +2949,17 @@ export function RoomView({
                 <Link href={`/profile/${sheetDetail.username}`} onClick={() => setSheetDetail(null)} className="block truncate text-sm font-semibold text-silver transition hover:text-white">
                   #{sheetDetail.username}
                 </Link>
-                {sheetDetail.rpg_name && <p className="truncate text-[11px] text-mist/45">{sheetDetail.rpg_name}</p>}
+                {sheetDetail.rpg_name && <p className="truncate text-[11px] text-mist/75">{sheetDetail.rpg_name}</p>}
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <span className="chip !gap-1 !px-2 !py-0.5 !text-[8px]">
+                  <span className="chip !gap-1 !px-2 !py-0.5 !text-[11px]">
                     {sheetDetail.room_id ? <LockKeyhole size={8} /> : <Globe2 size={8} />}
                     {sheetDetail.room_id ? "Nesta sala" : "Todas as salas"}
                   </span>
                   {sheetDetail.is_default && (
-                    <span className="chip !gap-1 !px-2 !py-0.5 !text-[8px] text-gold/70"><Star size={8} /> Padrão</span>
+                    <span className="chip !gap-1 !px-2 !py-0.5 !text-[11px] text-gold/70"><Star size={8} /> Padrão</span>
                   )}
                   {sheetDetailMember && (
-                    <span className={cn("chip !px-2 !py-0.5 !text-[8px]", sheetDetailMember.presence === "online" ? "text-emerald-300/70" : "text-mist/40")}>
+                    <span className={cn("chip !px-2 !py-0.5 !text-[11px]", sheetDetailMember.presence === "online" ? "text-emerald-300/70" : "text-mist/70")}>
                       {getPresenceLabel(sheetDetailMember.presence)}
                     </span>
                   )}
@@ -2973,7 +2973,7 @@ export function RoomView({
               backgroundUrl={sheetDetail.background_url}
             />
 
-            <p className="text-[9px] text-mist/45">Atualizada em {formatDateTime(sheetDetail.updated_at)}</p>
+            <p className="text-[11px] text-mist/75">Atualizada em {formatDateTime(sheetDetail.updated_at)}</p>
           </div>
         )}
       </Modal>
@@ -3066,7 +3066,7 @@ export function RoomView({
       >
         <div className="space-y-3">
           {!isOwner && (
-            <p className="rounded-xl border border-amber-300/15 bg-amber-400/[0.05] p-3 text-[10px] leading-relaxed text-amber-200/70">
+            <p className="rounded-xl border border-amber-300/15 bg-amber-400/[0.05] p-3 text-[11px] leading-relaxed text-amber-200/70">
               Como administrador, o banimento exige 3 advertências válidas contra este membro. O proprietário pode banir diretamente.
             </p>
           )}
