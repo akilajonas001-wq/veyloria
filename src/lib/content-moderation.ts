@@ -12,6 +12,7 @@ export type ModerationCategory =
   | "racismo"
   | "lgbtfobia"
   | "misoginia"
+  | "sexualizacao"
   | "ameaca";
 
 export type ModerationSeverity = "low" | "medium" | "high" | "critical";
@@ -66,8 +67,12 @@ const RULES: Rule[] = [
       { pattern: "menina gostosa", mode: "phrase" },
       { pattern: "menino gostoso", mode: "phrase" },
       { pattern: "menininha gostosa", mode: "phrase" },
+      { pattern: "menina novinha", mode: "phrase" },
+      { pattern: "garotinha gostosa", mode: "phrase" },
+      { pattern: "crinca gostosa", mode: "phrase" },
       { pattern: "novinha gostosa", mode: "phrase" },
       { pattern: "novinho gostoso", mode: "phrase" },
+      { pattern: "novinha sexy", mode: "phrase" },
       { pattern: "pornografia infantil", mode: "phrase" },
       { pattern: "crianca de programa", mode: "phrase" },
       { pattern: "criancas de programa", mode: "phrase" },
@@ -77,6 +82,8 @@ const RULES: Rule[] = [
       { pattern: "sexo com menor", mode: "phrase" },
       { pattern: "sexo com criancas", mode: "phrase" },
       { pattern: "abuso infantil", mode: "phrase" },
+      { pattern: "apologia a pedofilia", mode: "phrase" },
+      { pattern: "defesa da pedofilia", mode: "phrase" },
       { pattern: "pedofil", mode: "prefix" },
       { pattern: "pedofilia", mode: "prefix" },
       { pattern: "lolicon", mode: "prefix" },
@@ -85,7 +92,7 @@ const RULES: Rule[] = [
   },
   {
     category: "extremismo",
-    label: "apologia ao nazismo / extremismo",
+    label: "extremismo / apologia à discriminação",
     severity: "high",
     terms: [
       { pattern: "nazi", mode: "prefix" },
@@ -107,6 +114,13 @@ const RULES: Rule[] = [
       { pattern: "morte aos negros", mode: "phrase" },
       { pattern: "morte aos gays", mode: "phrase" },
       { pattern: "morte aos imigrantes", mode: "phrase" },
+      { pattern: "apologia a discriminacao", mode: "phrase" },
+      { pattern: "apologia ao preconceito", mode: "phrase" },
+      { pattern: "apologia ao racismo", mode: "phrase" },
+      { pattern: "apologia ao nazismo", mode: "phrase" },
+      { pattern: "defesa da discriminacao", mode: "phrase" },
+      { pattern: "defesa do racismo", mode: "phrase" },
+      { pattern: "discurso de odio", mode: "phrase" },
     ],
   },
   {
@@ -170,6 +184,38 @@ const RULES: Rule[] = [
     ],
   },
   {
+    category: "sexualizacao",
+    label: "sexualização / conteúdo adulto",
+    severity: "medium",
+    terms: [
+      { pattern: "mulher gostosa", mode: "phrase" },
+      { pattern: "mulheres gostosas", mode: "phrase" },
+      { pattern: "homem gostoso", mode: "phrase" },
+      { pattern: "homens gostosos", mode: "phrase" },
+      { pattern: "garota gostosa", mode: "phrase" },
+      { pattern: "garoto gostoso", mode: "phrase" },
+      { pattern: "garotas gostosas", mode: "phrase" },
+      { pattern: "garotos gostosos", mode: "phrase" },
+      { pattern: "sexo", mode: "phrase" },
+      { pattern: "pornografia", mode: "prefix" },
+      { pattern: "porno", mode: "prefix" },
+      { pattern: "putaria", mode: "prefix" },
+      { pattern: "orgia", mode: "prefix" },
+      { pattern: "nude", mode: "phrase" },
+      { pattern: "onlyfans", mode: "prefix" },
+      { pattern: "conteudo adulto", mode: "phrase" },
+      { pattern: "sala de sexo", mode: "phrase" },
+      { pattern: "sexo oral", mode: "phrase" },
+      { pattern: "sexo anal", mode: "phrase" },
+      { pattern: "sexo grupal", mode: "phrase" },
+      { pattern: "bunda", mode: "phrase" },
+      { pattern: "bundao", mode: "phrase" },
+      { pattern: "xoxota", mode: "phrase" },
+      { pattern: "pau grande", mode: "phrase" },
+      { pattern: "peitos", mode: "phrase" },
+    ],
+  },
+  {
     category: "ameaca",
     label: "ameaça / incitação à violência",
     severity: "high",
@@ -229,14 +275,32 @@ export function normalizeForModeration(text: string) {
   return { plain: base, leet, compact };
 }
 
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Aceita singular e plural sem precisar listar cada variação:
+ * "menina gostosa" também encontra "meninas gostosas".
+ */
+function phraseRegex(pattern: string) {
+  const words = pattern.split(" ").map((word) => {
+    if (!/[a-z]$/.test(word)) return escapeRegex(word);
+    const stem = word.endsWith("s") && word.length > 2 ? word.slice(0, -1) : word;
+    return `${escapeRegex(stem)}(?:s|es)?`;
+  });
+  return new RegExp(`(?:^| )${words.join(" +")}(?=$| )`, "i");
+}
+
 function ruleMatches(rule: TermRule, plain: string, leet: string, compact: string) {
   const pattern = rule.pattern;
   const compactPattern = pattern.replace(/ /g, "");
   const compactHit = compactPattern.length >= 4 && compact.includes(compactPattern);
   if (rule.mode === "phrase") {
-    return plain.includes(pattern) || leet.includes(pattern) || compactHit;
+    const regex = phraseRegex(pattern);
+    return regex.test(plain) || regex.test(leet) || compactHit;
   }
-  const regex = new RegExp(`(?:^| )${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[a-z]*`, "i");
+  const regex = new RegExp(`(?:^| )${escapeRegex(pattern)}[a-z]*`, "i");
   return regex.test(plain) || regex.test(leet) || compactHit;
 }
 

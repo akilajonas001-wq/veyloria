@@ -458,8 +458,18 @@ export function AdminView({
                         </p>
                       </div>
                       {automated && report.snapshot_url && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={report.snapshot_url} alt="Captura do conteúdo sinalizado" className="h-20 w-36 shrink-0 rounded-lg border border-white/[0.08] object-cover" loading="lazy" />
+                        <button
+                          type="button"
+                          onClick={() => openReport(report)}
+                          className="group relative h-20 w-36 shrink-0 overflow-hidden rounded-lg border border-white/[0.08]"
+                          title="Ver captura do conteúdo sinalizado"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={report.snapshot_url} alt="Captura do conteúdo sinalizado" className="h-full w-full object-cover" loading="lazy" />
+                          <span className="absolute inset-0 grid place-items-center bg-black/55 text-[9px] font-semibold uppercase tracking-[0.12em] text-white opacity-0 transition group-hover:opacity-100">
+                            Ver captura
+                          </span>
+                        </button>
                       )}
                       <Button variant="secondary" className="!px-3 !py-1.5 !text-[10px]" onClick={() => openReport(report)} disabled={report.status === "resolved" || report.status === "rejected"}>
                         Analisar
