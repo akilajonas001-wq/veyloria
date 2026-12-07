@@ -2,7 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Crown, Loader2, Lock, Shield, Sparkles } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Crown,
+  Image as ImageIcon,
+  Loader2,
+  Lock,
+  Shield,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/avatar";
 import { postJson } from "@/lib/client";
@@ -18,6 +28,7 @@ export type InventoryFrame = {
   name: string;
   category: string;
   group: FrameGroup;
+  kind: "profile" | "cover";
   description: string | null;
   css_class: string | null;
   image_url: string | null;
@@ -39,32 +50,48 @@ const GROUP_ICON_CLASS: Record<FrameGroup, string> = {
   dominus: "text-gold/80",
 };
 
+const COLLAPSED_LIMIT = 4;
+
 export function FrameInventory({
   username,
   avatarUrl,
   framing,
+  coverUrl,
+  coverPosition,
   frames: initialFrames,
+  coverFrames: initialCoverFrames,
 }: {
   username: string;
   avatarUrl: string | null;
   framing: { x: number; y: number; zoom: number };
+  coverUrl: string | null;
+  coverPosition: number;
   frames: InventoryFrame[];
+  coverFrames: InventoryFrame[];
 }) {
   const router = useRouter();
-  const [frames, setFrames] = useState(initialFrames);
+  const [tab, setTab] = useState<"profile" | "cover">("profile");
+  const [profileFrames, setProfileFrames] = useState(initialFrames);
+  const [coverFrames, setCoverFrames] = useState(initialCoverFrames);
   const [busy, setBusy] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   async function equip(frame: InventoryFrame) {
+    const update = frame.kind === "cover" ? setCoverFrames : setProfileFrames;
     setBusy(frame.id);
     try {
       if (frame.equipped) {
-        await postJson("/api/frames", { action: "unequip" });
-        setFrames((current) => current.map((item) => ({ ...item, equipped: false })));
-        toast.success("Moldura removida.");
+        await postJson("/api/frames", { action: "unequip", kind: frame.kind });
+        update((current) => current.map((item) => ({ ...item, equipped: false })));
+        toast.success(frame.kind === "cover" ? "Moldura de capa removida." : "Moldura removida.");
       } else {
-        await postJson("/api/frames", { action: "equip", frameId: frame.id });
-        setFrames((current) => current.map((item) => ({ ...item, equipped: item.id === frame.id })));
-        toast.success(`Moldura “${frame.name}” equipada.`);
+        await postJson("/api/frames", { action: "equip", frameId: frame.id, kind: frame.kind });
+        update((current) => current.map((item) => ({ ...item, equipped: item.id === frame.id })));
+        toast.success(
+          frame.kind === "cover"
+            ? `Moldura de capa “${frame.name}” equipada.`
+            : `Moldura “${frame.name}” equipada.`
+        );
       }
       router.refresh();
     } catch (error) {
@@ -74,10 +101,11 @@ export function FrameInventory({
     }
   }
 
-  const owned = frames.filter((frame) => frame.owned);
+  const currentFrames = tab === "profile" ? profileFrames : coverFrames;
+  const owned = currentFrames.filter((frame) => frame.owned);
   const groups = FRAME_GROUP_ORDER.map((group) => ({
     group,
-    items: frames
+    items: currentFrames
       .filter((frame) => frame.group === group)
       .sort(
         (a, b) =>
@@ -88,22 +116,48 @@ export function FrameInventory({
   })).filter((entry) => entry.items.length > 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div>
         <div className="mb-1 flex items-center justify-between gap-3">
           <h3 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-silver/80">
             <Sparkles size={12} className="text-gold/70" /> Minhas molduras
           </h3>
           <span className="shrink-0 text-[10px] text-mist/40">
-            {owned.length} de {frames.length}
+            {owned.length} de {currentFrames.length}
           </span>
         </div>
         <p className="text-[10px] leading-relaxed text-mist/40">
           As molduras se organizam pela origem. Concessões de um fundador abrem as divisões exclusivas.
         </p>
+
+        <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-white/[0.02] p-1">
+          {[
+            { key: "profile" as const, label: "Molduras de perfil", icon: Sparkles, count: profileFrames.length },
+            { key: "cover" as const, label: "Molduras de capa", icon: ImageIcon, count: coverFrames.length },
+          ].map((option) => {
+            const Icon = option.icon;
+            const active = tab === option.key;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => setTab(option.key)}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-semibold transition",
+                  active
+                    ? "bg-violet-500/20 text-violet-100 shadow-[inset_0_0_0_1px_rgba(196,181,253,.22)]"
+                    : "text-mist/50 hover:bg-white/[0.04] hover:text-silver"
+                )}
+              >
+                <Icon size={11} /> {option.label}
+                <span className={cn("text-[9px]", active ? "text-violet-200/70" : "text-mist/30")}>{option.count}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {frames.length === 0 ? (
+      {currentFrames.length === 0 ? (
         <p className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-[11px] text-mist/35">
           Nenhuma moldura disponível no momento.
         </p>
@@ -113,6 +167,10 @@ export function FrameInventory({
             const meta = FRAME_GROUP_META[group];
             const Icon = GROUP_ICON[group];
             const groupOwned = items.filter((item) => item.owned).length;
+            const expandKey = `${tab}:${group}`;
+            const isExpanded = Boolean(expanded[expandKey]);
+            const visibleItems = isExpanded ? items : items.slice(0, COLLAPSED_LIMIT);
+            const hiddenCount = items.length - visibleItems.length;
 
             return (
               <section key={group} className="space-y-2">
@@ -126,8 +184,8 @@ export function FrameInventory({
                 </div>
                 <p className="text-[10px] leading-relaxed text-mist/40">{meta.description}</p>
 
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {items.map((frame) => (
+                <div className={cn("grid gap-2", "grid-cols-2")}>
+                  {visibleItems.map((frame) => (
                     <button
                       key={frame.id}
                       type="button"
@@ -136,13 +194,20 @@ export function FrameInventory({
                       title={
                         frame.owned
                           ? frame.equipped
-                            ? "Remover moldura"
+                            ? frame.kind === "cover"
+                              ? "Remover moldura de capa"
+                              : "Remover moldura"
                             : `Equipar “${frame.name}”`
                           : frame.lockLabel ?? "Bloqueada"
                       }
                       className={cn(
-                        "group relative flex flex-col items-center rounded-xl border p-3 text-center transition",
-                        frame.image_url ? "gap-5 pt-6" : "gap-2",
+                        "group relative flex flex-col items-center rounded-xl border text-center transition",
+                        frame.kind === "profile" ? "p-3" : "p-2.5",
+                        frame.kind === "profile"
+                          ? frame.image_url
+                            ? "gap-5 pt-6"
+                            : "gap-2"
+                          : "gap-1.5",
                         frame.owned
                           ? frame.equipped
                             ? "border-violet-300/35 bg-violet-500/[0.09]"
@@ -150,14 +215,23 @@ export function FrameInventory({
                           : "cursor-default border-white/[0.04] bg-white/[0.01] opacity-60"
                       )}
                     >
-                      <Avatar
-                        username={username}
-                        src={avatarUrl}
-                        frameClass={frame.css_class}
-                        frameImage={frame.image_url}
-                        position={framing}
-                        size="lg"
-                      />
+                      {frame.kind === "profile" ? (
+                        <Avatar
+                          username={username}
+                          src={avatarUrl}
+                          frameClass={frame.css_class}
+                          frameImage={frame.image_url}
+                          position={framing}
+                          size="lg"
+                        />
+                      ) : (
+                        <CoverFramePreview
+                          frame={frame}
+                          coverUrl={coverUrl}
+                          coverPosition={coverPosition}
+                        />
+                      )}
+
                       <span className={cn("text-[11px] font-medium", frame.owned ? "text-silver" : "text-mist/60")}>
                         {frame.name}
                       </span>
@@ -179,24 +253,67 @@ export function FrameInventory({
                       )}
 
                       {frame.owned && frame.equipped && (
-                        <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-violet-500 text-white">
+                        <span className="absolute right-1.5 top-1.5 z-10 grid h-5 w-5 place-items-center rounded-full bg-violet-500 text-white">
                           <Check size={11} />
                         </span>
                       )}
 
                       {busy === frame.id && (
-                        <span className="absolute inset-0 grid place-items-center rounded-xl bg-[#070a14]/70">
+                        <span className="absolute inset-0 z-10 grid place-items-center rounded-xl bg-[#070a14]/70">
                           <Loader2 size={16} className="animate-spin text-violet-200" />
                         </span>
                       )}
                     </button>
                   ))}
                 </div>
+
+                {items.length > COLLAPSED_LIMIT && (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded((current) => ({ ...current, [expandKey]: !current[expandKey] }))}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[10px] font-medium text-mist/60 transition hover:border-violet-300/20 hover:bg-white/[0.04] hover:text-silver"
+                  >
+                    {isExpanded ? (
+                      <>
+                        <ChevronUp size={12} /> Mostrar menos
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown size={12} /> Ver as outras {hiddenCount}
+                      </>
+                    )}
+                  </button>
+                )}
               </section>
             );
           })}
         </div>
       )}
     </div>
+  );
+}
+
+function CoverFramePreview({
+  frame,
+  coverUrl,
+  coverPosition,
+}: {
+  frame: InventoryFrame;
+  coverUrl: string | null;
+  coverPosition: number;
+}) {
+  return (
+    <span className="relative block h-16 w-full overflow-hidden rounded-lg border border-white/[0.08] bg-[#0b1020]">
+      {coverUrl ? (
+        <span
+          className="absolute inset-0 block bg-cover"
+          style={{ backgroundImage: `url(${coverUrl})`, backgroundPosition: `center ${coverPosition}%` }}
+        />
+      ) : (
+        <span className="absolute inset-0 block bg-gradient-to-br from-[#2a2154] via-[#111731] to-[#080d18]" />
+      )}
+      <span className="absolute inset-0 block bg-gradient-to-t from-[#080d18]/75 via-transparent to-transparent" />
+      <span className={cn("cover-frame", frame.css_class)} aria-hidden />
+    </span>
   );
 }

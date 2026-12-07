@@ -32,6 +32,7 @@ export function ProfileEditModal({
     accent_color: string | null;
     frame_css_class: string | null;
     frame_image_url: string | null;
+    cover_frame_css_class?: string | null;
   };
 }) {
   const router = useRouter();
@@ -131,13 +132,16 @@ export function ProfileEditModal({
       <div className="space-y-5">
         <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#1a1436] to-[#091019]">
           <div
-            className="h-36 w-full bg-cover"
+            className="relative h-36 w-full bg-cover"
             style={cover ? { backgroundImage: `url(${cover})`, backgroundPosition: `center ${coverPosition}%` } : undefined}
           >
             {!cover && (
               <div className="grid h-full place-items-center text-[11px] text-mist/30">
                 <span className="flex items-center gap-2"><ImagePlus size={15} /> Nenhuma capa enviada</span>
               </div>
+            )}
+            {profile.cover_frame_css_class && (
+              <span className={cn("cover-frame", profile.cover_frame_css_class)} aria-hidden />
             )}
           </div>
           <div className="absolute right-3 top-3 flex gap-2">
@@ -281,6 +285,9 @@ export function ProfileEditModal({
                 : { background: "radial-gradient(circle at 28% 18%, #2a2154, #0a0e1b 72%)" }
             }
           />
+          {profile.cover_frame_css_class && (
+            <span className={cn("cover-frame", profile.cover_frame_css_class)} aria-hidden />
+          )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080d18] via-[#080d18]/30 to-transparent" />
           <div className="pointer-events-none absolute inset-0 [background-image:radial-gradient(125%_130%_at_28%_100%,rgba(6,9,18,.86)_0%,rgba(6,9,18,.5)_40%,transparent_70%)]" />
           <div className="absolute inset-x-3 bottom-2 px-1 pb-1">

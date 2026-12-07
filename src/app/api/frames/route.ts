@@ -6,9 +6,11 @@ import { createNotification } from "@/lib/notifications";
 import { FRAME_CATEGORIES } from "@/lib/titles";
 import { frameLockedMessage, frameUnlockState, isExclusiveAccess } from "@/lib/frames";
 
+const frameKind = z.enum(["profile", "cover"]).optional().default("profile");
+
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("equip"), frameId: z.string().uuid() }),
-  z.object({ action: z.literal("unequip") }),
+  z.object({ action: z.literal("equip"), frameId: z.string().uuid(), kind: frameKind }),
+  z.object({ action: z.literal("unequip"), kind: frameKind }),
   z.object({ action: z.literal("grant"), frameId: z.string().uuid(), targetUserId: z.string().uuid() }),
   z.object({ action: z.literal("revoke"), userId: z.string().uuid(), frameId: z.string().uuid() }),
   z.object({
@@ -27,6 +29,7 @@ type FrameRow = {
   name: string;
   access: string;
   unlock_days: number | null;
+  kind: string;
 };
 
 async function hasGrant(userId: string, frameId: string) {
@@ -42,10 +45,10 @@ export async function POST(request: Request) {
 
     if (data.action === "equip") {
       const frame = await one<FrameRow>(
-        "SELECT id, name, access, unlock_days FROM frames WHERE id = $1 AND is_active = true",
+        "SELECT id, name, access, unlock_days, kind FROM frames WHERE id = $1 AND is_active = true",
         [data.frameId]
       );
-      if (!frame) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });
+      if (!frame || frame.kind !== data.kind) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });
 
       const granted = await hasGrant(user.id, frame.id);
       const state = frameUnlockState({
@@ -72,19 +75,29 @@ export async function POST(request: Request) {
          ON CONFLICT DO NOTHING`,
         [user.id, data.frameId]
       );
-      await query("UPDATE profiles SET equipped_frame_id = $1 WHERE user_id = $2", [data.frameId, user.id]);
+      await query(
+        data.kind === "cover"
+          ? "UPDATE profiles SET equipped_cover_frame_id = $1 WHERE user_id = $2"
+          : "UPDATE profiles SET equipped_frame_id = $1 WHERE user_id = $2",
+        [data.frameId, user.id]
+      );
       return NextResponse.json({ ok: true });
     }
 
     if (data.action === "unequip") {
-      await query("UPDATE profiles SET equipped_frame_id = NULL WHERE user_id = $1", [user.id]);
+      await query(
+        data.kind === "cover"
+          ? "UPDATE profiles SET equipped_cover_frame_id = NULL WHERE user_id = $1"
+          : "UPDATE profiles SET equipped_frame_id = NULL WHERE user_id = $1",
+        [user.id]
+      );
       return NextResponse.json({ ok: true });
     }
 
     if (data.action === "grant") {
       if (!isStaff(user.global_role)) return NextResponse.json({ error: "Apenas a equipe pode conceder molduras." }, { status: 403 });
       const frame = await one<FrameRow>(
-        "SELECT id, name, access, unlock_days FROM frames WHERE id = $1 AND is_active = true",
+        "SELECT id, name, access, unlock_days, kind FROM frames WHERE id = $1 AND is_active = true",
         [data.frameId]
       );
       if (!frame) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });
@@ -127,6 +140,7 @@ export async function POST(request: Request) {
         [user.id, data.userId, data.frameId]
       );
       await query("UPDATE profiles SET equipped_frame_id = NULL WHERE user_id = $1 AND equipped_frame_id = $2", [data.userId, data.frameId]);
+      await query("UPDATE profiles SET equipped_cover_frame_id = NULL WHERE user_id = $1 AND equipped_cover_frame_id = $2", [data.userId, data.frameId]);
       await createNotification({
         userId: data.userId,
         actorId: user.id,

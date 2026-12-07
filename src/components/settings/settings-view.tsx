@@ -40,6 +40,7 @@ export type SettingsProfile = {
   frame_css_class: string | null;
   frame_image_url: string | null;
   frame_name?: string | null;
+  cover_frame_css_class?: string | null;
 };
 
 export type SettingsPreferences = {
@@ -482,6 +483,7 @@ export function SettingsView({
                       accent_color: profile.accent_color,
                       frame_css_class: profile.frame_css_class,
                       frame_image_url: profile.frame_image_url,
+                      cover_frame_css_class: profile.cover_frame_css_class,
                     }}
                   />
                   <Link href={`/profile/${profile.username}`} className="btn-secondary text-sm">

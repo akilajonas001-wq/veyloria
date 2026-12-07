@@ -57,6 +57,9 @@ type ProfileRow = {
   frame_css_class: string | null;
   frame_image_url: string | null;
   frame_name: string | null;
+  equipped_cover_frame_id: string | null;
+  cover_frame_css_class: string | null;
+  cover_frame_name: string | null;
   presence: string;
   friend_requests_privacy: string;
   dm_privacy: string;
@@ -76,6 +79,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             p.rpg_name, p.status_text, p.bio, p.avatar_url, p.avatar_framing,
             p.cover_url, p.cover_position, p.accent_color, p.equipped_frame_id,
             f.css_class AS frame_css_class, f.image_url AS frame_image_url, f.name AS frame_name,
+            p.equipped_cover_frame_id, cf.css_class AS cover_frame_css_class, cf.name AS cover_frame_name,
             ${presenceExpr("u", "us")} AS presence,
             us.friend_requests_privacy, us.dm_privacy, us.comments_privacy,
             us.friends_list_privacy, us.online_privacy, us.profile_details_privacy,
@@ -84,6 +88,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
        JOIN profiles p ON p.user_id = u.id
        JOIN user_settings us ON us.user_id = u.id
        LEFT JOIN frames f ON f.id = p.equipped_frame_id
+       LEFT JOIN frames cf ON cf.id = p.equipped_cover_frame_id
       WHERE u.username = $1 AND u.status = 'active'
       LIMIT 1`,
     [username]
@@ -261,14 +266,16 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           unlock_days: number | null;
           granted: boolean;
           equipped: boolean;
+          kind: string;
         }>(
           `SELECT f.id, f.name, f.category, f.description, f.css_class, f.image_url,
-                  f.access, f.unlock_days,
+                  f.access, f.unlock_days, f.kind,
                   EXISTS(
                     SELECT 1 FROM user_frames uf
                      WHERE uf.user_id = p.user_id AND uf.frame_id = f.id AND uf.revoked_at IS NULL
                   ) AS granted,
-                  (p.equipped_frame_id = f.id) AS equipped
+                  (CASE WHEN f.kind = 'cover' THEN p.equipped_cover_frame_id = f.id
+                        ELSE p.equipped_frame_id = f.id END) AS equipped
              FROM frames f
              CROSS JOIN profiles p
             WHERE f.is_active = true AND p.user_id = $1
@@ -293,8 +300,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           image_url: string | null;
           access: string;
           granted: boolean;
+          kind: string;
         }>(
-          `SELECT f.id, f.name, f.category, f.css_class, f.image_url, f.access,
+          `SELECT f.id, f.name, f.category, f.css_class, f.image_url, f.access, f.kind,
                   EXISTS(
                     SELECT 1 FROM user_frames uf
                      WHERE uf.user_id = $1 AND uf.frame_id = f.id AND uf.revoked_at IS NULL
@@ -331,6 +339,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
   }));
 
   const inventoryFrames = allFrames.flatMap((frame) => {
+    if (frame.kind === "cover") return [];
     const state = frameUnlockState({
       access: frame.access,
       unlockDays: frame.unlock_days,
@@ -346,6 +355,36 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
         name: frame.name,
         category: frame.category,
         group,
+        kind: "profile" as const,
+        description: frame.description,
+        css_class: frame.css_class,
+        image_url: frame.image_url,
+        owned: state.owned,
+        equipped: frame.equipped,
+        lockLabel: state.label,
+        progress: state.progress,
+      },
+    ];
+  });
+
+  const coverInventoryFrames = allFrames.flatMap((frame) => {
+    if (frame.kind !== "cover") return [];
+    const state = frameUnlockState({
+      access: frame.access,
+      unlockDays: frame.unlock_days,
+      createdAt: profile.created_at,
+      role: profile.global_role,
+      granted: frame.granted,
+    });
+    const group = frameGroupOf(frame);
+    if (!canViewFrameGroup(group, profile.global_role, state.owned)) return [];
+    return [
+      {
+        id: frame.id,
+        name: frame.name,
+        category: frame.category,
+        group,
+        kind: "cover" as const,
         description: frame.description,
         css_class: frame.css_class,
         image_url: frame.image_url,
@@ -359,6 +398,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
 
   const framesToGrant = grantableFrames.map((frame) => ({
     ...frame,
+    kind: frame.kind === "cover" ? ("cover" as const) : ("profile" as const),
     owned: frameUnlockState({
       access: frame.access,
       unlockDays: null,
@@ -473,7 +513,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
         <>
           <div className="relative mb-20 overflow-hidden rounded-3xl border border-white/[0.09] bg-[#0a0e1b]">
             <div
-              className={cn("h-44 w-full bg-cover sm:h-56", profile.frame_image_url && "sm:h-64")}
+              className={cn("relative h-44 w-full bg-cover sm:h-56", profile.frame_image_url && "sm:h-64")}
               style={profile.cover_url ? { backgroundImage: `url(${profile.cover_url})`, backgroundPosition: `center ${profile.cover_position}%` } : undefined}
             >
               {!profile.cover_url && (
@@ -482,10 +522,13 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                   <div className="absolute inset-0 bg-gradient-to-t from-[#080d18] via-transparent to-transparent" />
                 </div>
               )}
+              {profile.cover_frame_css_class && (
+                <div className={cn("cover-frame", profile.cover_frame_css_class)} aria-hidden />
+              )}
             </div>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080d18] via-[#080d18]/25 to-transparent" />
             <div className="pointer-events-none absolute inset-0 [background-image:radial-gradient(125%_130%_at_28%_100%,rgba(6,9,18,.86)_0%,rgba(6,9,18,.5)_40%,transparent_70%)]" />
-            <div className="relative flex flex-col gap-4 px-5 pb-5 lg:absolute lg:inset-x-0 lg:bottom-0 lg:flex-row lg:items-end lg:px-7">
+            <div className="relative z-10 flex flex-col gap-4 px-5 pb-5 lg:absolute lg:inset-x-0 lg:bottom-0 lg:flex-row lg:items-end lg:px-7">
               <div className={cn("shrink-0", profile.frame_image_url ? "-mt-10 mx-auto lg:-mt-12 lg:mx-0 lg:ml-16" : "-mt-16 mx-auto lg:-mt-20 lg:mx-0")}>
                 <Avatar
                   username={profile.username}
@@ -544,6 +587,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                         accent_color: profile.accent_color,
                         frame_css_class: profile.frame_css_class,
                         frame_image_url: profile.frame_image_url,
+                        cover_frame_css_class: profile.cover_frame_css_class,
                       }}
                     />
                     <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-center">
@@ -618,9 +662,17 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             </div>
 
             <aside className="min-w-0 space-y-6">
-              {isSelf && inventoryFrames.length > 0 && (
+              {isSelf && (inventoryFrames.length > 0 || coverInventoryFrames.length > 0) && (
                 <section className="soft-panel p-5">
-                  <FrameInventory username={profile.username} avatarUrl={profile.avatar_url} framing={profile.avatar_framing} frames={inventoryFrames} />
+                  <FrameInventory
+                    username={profile.username}
+                    avatarUrl={profile.avatar_url}
+                    framing={profile.avatar_framing}
+                    coverUrl={profile.cover_url}
+                    coverPosition={profile.cover_position}
+                    frames={inventoryFrames}
+                    coverFrames={coverInventoryFrames}
+                  />
                 </section>
               )}
 
@@ -632,6 +684,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                   <div className="flex justify-between gap-3"><dt className="text-mist/35">Presença</dt><dd className="text-mist/70">{getPresenceLabel(profile.presence)}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-mist/35">Entrada</dt><dd className="text-mist/70">{formatDate(profile.created_at)}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-mist/35">Moldura</dt><dd className="text-mist/70">{profile.frame_name || "Nenhuma"}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-mist/35">Moldura de capa</dt><dd className="text-mist/70">{profile.cover_frame_name || "Nenhuma"}</dd></div>
                 </dl>
                 <p className="mt-3 border-t border-white/[0.05] pt-3 text-[9px] leading-relaxed text-mist/30">
                   O nome de usuário é permanente. Apenas o nome de personagem pode ser alterado.

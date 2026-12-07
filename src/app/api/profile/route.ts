@@ -40,7 +40,7 @@ export async function PATCH(request: Request) {
 
     if (data.equippedFrameId) {
       const frame = await one<{ id: string; access: string; unlock_days: number | null }>(
-        "SELECT id, access, unlock_days FROM frames WHERE id = $1 AND is_active = true",
+        "SELECT id, access, unlock_days FROM frames WHERE id = $1 AND is_active = true AND kind = 'profile'",
         [data.equippedFrameId]
       );
       if (!frame) return NextResponse.json({ error: "Moldura não encontrada." }, { status: 404 });

@@ -18,9 +18,10 @@ export default async function SettingsPage() {
     one<SettingsProfile & { equipped_frame_id: string | null; frame_name: string | null }>(
       `SELECT p.rpg_name, p.status_text, p.bio, p.avatar_url, p.cover_url, p.avatar_framing,
               p.cover_position, p.accent_color, p.equipped_frame_id, f.css_class AS frame_css_class,
-              f.image_url AS frame_image_url, f.name AS frame_name
+              f.image_url AS frame_image_url, f.name AS frame_name, cf.css_class AS cover_frame_css_class
          FROM profiles p
          LEFT JOIN frames f ON f.id = p.equipped_frame_id
+         LEFT JOIN frames cf ON cf.id = p.equipped_cover_frame_id
         WHERE p.user_id = $1`,
       [user.id]
     ),
@@ -109,6 +110,7 @@ export default async function SettingsPage() {
         frame_css_class: profile?.frame_css_class ?? null,
         frame_image_url: profile?.frame_image_url ?? null,
         frame_name: profile?.frame_name ?? null,
+        cover_frame_css_class: profile?.cover_frame_css_class ?? null,
       }}
       preferences={preferences}
       activeSessions={Number(sessions?.count ?? 1)}
