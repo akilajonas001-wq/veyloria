@@ -5,6 +5,7 @@ import { one, query, transaction } from "@/lib/db";
 import { areBlocked, presenceExpr } from "@/lib/permissions";
 import { emitConversationEvent } from "@/lib/events";
 import { createNotification } from "@/lib/notifications";
+import { screenContent } from "@/lib/moderation";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -169,6 +170,13 @@ export async function PATCH(request: Request, { params }: Params) {
       values.push(id);
       await query(`UPDATE conversations SET ${fields.join(", ")}, updated_at = now() WHERE id = $${index}`, values);
       await emitConversationEvent(id, "conversation:updated", { conversationId: id, by: user.id });
+      if (data.name !== undefined) {
+        await screenContent({
+          targetType: "conversation",
+          targetId: id,
+          name: data.name,
+        }).catch((error) => console.error("Falha na triagem automática de grupo.", error));
+      }
       return NextResponse.json({ ok: true });
     }
 
@@ -178,13 +186,6 @@ export async function PATCH(request: Request, { params }: Params) {
         throw new ApiError(403, "Apenas administradores do grupo podem adicionar participantes.");
       }
       const uniqueIds = Array.from(new Set(data.userIds.filter((memberId) => memberId !== user.id)));
-      const current = await one<{ count: string }>(
-        "SELECT count(*)::text AS count FROM conversation_members WHERE conversation_id = $1 AND left_at IS NULL",
-        [id]
-      );
-      if (Number(current?.count ?? 0) + uniqueIds.length > 50) {
-        throw new ApiError(409, "O grupo pode ter no máximo 50 participantes.");
-      }
       const targets = await query<{ id: string; username: string; status: string }>(
         "SELECT id, username, status FROM users WHERE id = ANY($1::uuid[])",
         [uniqueIds]
@@ -195,8 +196,19 @@ export async function PATCH(request: Request, { params }: Params) {
       for (const target of uniqueIds) {
         if (await areBlocked(user.id, target)) throw new ApiError(403, "Não é possível adicionar este usuário.");
       }
-      await transaction(async (client) => {
-        for (const memberId of uniqueIds) {
+      const addedIds = await transaction(async (client) => {
+        await client.query("SELECT id FROM conversations WHERE id = $1 FOR UPDATE", [id]);
+        const active = await client.query<{ user_id: string }>(
+          "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND left_at IS NULL",
+          [id]
+        );
+        const activeIds = new Set(active.rows.map((row) => row.user_id));
+        const newIds = uniqueIds.filter((memberId) => !activeIds.has(memberId));
+        if (activeIds.size + newIds.length > 5) {
+          throw new ApiError(409, "O grupo pode ter no máximo 5 pessoas, incluindo você.");
+        }
+        if (!newIds.length) return [];
+        for (const memberId of newIds) {
           await client.query(
             `INSERT INTO conversation_members (conversation_id,user_id,role,left_at,hidden_at)
              VALUES ($1,$2,'member',NULL,NULL)
@@ -207,12 +219,13 @@ export async function PATCH(request: Request, { params }: Params) {
         await client.query(
           `INSERT INTO private_messages (conversation_id, sender_id, content)
            VALUES ($1,$2,$3)`,
-          [id, user.id, `${targets.map((target) => `#${target.username}`).join(", ")} entrou(aram) no grupo.`]
+          [id, user.id, `${targets.filter((target) => newIds.includes(target.id)).map((target) => `#${target.username}`).join(", ")} entrou(aram) no grupo.`]
         );
         await client.query("UPDATE conversations SET updated_at = now() WHERE id = $1", [id]);
+        return newIds;
       });
       await Promise.all(
-        uniqueIds.map((memberId) =>
+        addedIds.map((memberId) =>
           createNotification({
             userId: memberId,
             actorId: user.id,

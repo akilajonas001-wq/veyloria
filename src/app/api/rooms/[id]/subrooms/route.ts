@@ -5,6 +5,7 @@ import { one, query } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
 import { createNotification } from "@/lib/notifications";
 import { requireRoomMember, requireRoomOwner } from "@/lib/permissions";
+import { screenContent } from "@/lib/moderation";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -141,6 +142,16 @@ export async function POST(request: Request, { params }: Params) {
           entityId: id,
           data: { roomId: id, subroomId: subroom.id },
         });
+      }
+
+      if (subroom) {
+        await screenContent({
+          targetType: "subroom",
+          targetId: subroom.id,
+          name,
+          description,
+          parentRoomId: id,
+        }).catch((error) => console.error("Falha na triagem automática de sub-sala.", error));
       }
 
       await emitRoomEvent(id, "room:subrooms", {

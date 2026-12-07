@@ -5,6 +5,7 @@ import { transaction } from "@/lib/db";
 import { generateInviteCode, generateRoomPublicId } from "@/lib/utils";
 import { emitRoomEvent } from "@/lib/events";
 import { createNotification } from "@/lib/notifications";
+import { screenContent } from "@/lib/moderation";
 
 const schema = z.object({
   name: z.string().trim().min(3, "O nome da sala deve ter pelo menos 3 caracteres.").max(60, "Nome longo demais."),
@@ -61,6 +62,12 @@ export async function POST(request: Request) {
     }
 
     await emitRoomEvent(result.id, "room:created", { roomId: result.id, by: user.id });
+    await screenContent({
+      targetType: "room",
+      targetId: result.id,
+      name: data.name,
+      description: data.description,
+    }).catch((error) => console.error("Falha na triagem automática de sala.", error));
     await createNotification({
       userId: user.id,
       actorId: user.id,

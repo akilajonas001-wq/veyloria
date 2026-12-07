@@ -5,6 +5,7 @@ import { one, query } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
 import { presenceExpr, requireRoomMember, requireRoomOwner } from "@/lib/permissions";
 import { notifyRoomMembers } from "@/lib/notifications";
+import { screenContent } from "@/lib/moderation";
 
 const patchSchema = z.object({
   name: z.string().trim().min(3).max(60).optional(),
@@ -50,11 +51,20 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!fields.length) return NextResponse.json({ ok: true });
 
     values.push(id);
-    const updated = await query<{ name: string }>(
-      `UPDATE rooms SET ${fields.join(", ")}, updated_at = now() WHERE id = $${index} AND deleted_at IS NULL RETURNING name`,
+    const updated = await query<{ name: string; description: string }>(
+      `UPDATE rooms SET ${fields.join(", ")}, updated_at = now() WHERE id = $${index} AND deleted_at IS NULL RETURNING name, description`,
       values
     );
     if (!updated[0]) return NextResponse.json({ error: "Sala não encontrada." }, { status: 404 });
+
+    if (data.name !== undefined || data.description !== undefined) {
+      await screenContent({
+        targetType: "room",
+        targetId: id,
+        name: updated[0].name,
+        description: updated[0].description,
+      }).catch((error) => console.error("Falha na triagem automática de sala.", error));
+    }
 
     await emitRoomEvent(id, "room:updated", { roomId: id, by: user.id });
     await notifyRoomMembers(

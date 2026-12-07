@@ -5,6 +5,7 @@ import { query, transaction } from "@/lib/db";
 import { assertCanDm, areBlocked, presenceExpr } from "@/lib/permissions";
 import { emitConversationEvent } from "@/lib/events";
 import { createNotification } from "@/lib/notifications";
+import { screenContent } from "@/lib/moderation";
 import type { ConversationSummary } from "@/types";
 
 const schema = z.discriminatedUnion("mode", [
@@ -12,7 +13,7 @@ const schema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("group"),
     name: z.string().trim().min(2, "Dê um nome ao grupo.").max(80),
-    userIds: z.array(z.string().uuid()).min(1, "Escolha ao menos um participante.").max(49),
+    userIds: z.array(z.string().uuid()).min(1, "Escolha ao menos um participante.").max(4, "Um grupo pode ter no máximo 5 pessoas, incluindo você."),
     imageUrl: z.string().max(500).nullable().optional(),
   }),
 ]);
@@ -156,7 +157,7 @@ export async function POST(request: Request) {
 
     const uniqueIds = Array.from(new Set(data.userIds.filter((id) => id !== user.id)));
     if (!uniqueIds.length) throw new ApiError(422, "Escolha pelo menos um participante além de você.");
-    if (uniqueIds.length > 49) throw new ApiError(422, "Um grupo pode ter no máximo 50 participantes.");
+    if (uniqueIds.length > 4) throw new ApiError(422, "Um grupo pode ter no máximo 5 pessoas, incluindo você.");
 
     const targets = await query<{ id: string; status: string }>(
       "SELECT id, status FROM users WHERE id = ANY($1::uuid[])",
@@ -212,6 +213,11 @@ export async function POST(request: Request) {
       )
     );
     await emitConversationEvent(conversationId, "conversation:created", { conversationId, by: user.id });
+    await screenContent({
+      targetType: "conversation",
+      targetId: conversationId,
+      name: data.name,
+    }).catch((error) => console.error("Falha na triagem automática de grupo.", error));
 
     return NextResponse.json({ ok: true, conversationId }, { status: 201 });
   } catch (error) {

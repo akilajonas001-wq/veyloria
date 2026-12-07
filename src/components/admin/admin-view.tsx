@@ -50,10 +50,29 @@ export type AdminReport = {
   resolution_note: string | null;
   created_at: string;
   updated_at: string;
-  reporter_username: string;
+  source: "user" | "automated";
+  severity: "low" | "medium" | "high" | "critical";
+  matched_terms: string[];
+  snapshot_url: string | null;
+  snapshot: Record<string, unknown> | null;
+  reporter_username: string | null;
   reported_username: string | null;
   handled_username: string | null;
   target_preview: string | null;
+};
+
+type ReportSnapshotMember = {
+  id: string;
+  username: string;
+  role: string;
+  globalRole: string;
+};
+
+type ReportSnapshot = {
+  members?: ReportSnapshotMember[];
+  memberCount?: number;
+  labels?: string[];
+  terms?: string[];
 };
 
 export type AdminUser = {
@@ -112,7 +131,21 @@ function targetLabel(type: string) {
   if (type === "private_message") return "Mensagem privada";
   if (type === "comment") return "Comentário";
   if (type === "room") return "Sala";
+  if (type === "conversation") return "Grupo privado";
+  if (type === "subroom") return "Sub-sala";
   return "Usuário";
+}
+
+const SEVERITY_LABEL: Record<string, { label: string; className: string }> = {
+  low: { label: "Baixa", className: "text-sky-200/70 border-sky-300/20 bg-sky-400/[0.08]" },
+  medium: { label: "Média", className: "text-amber-200/80 border-amber-300/20 bg-amber-400/[0.08]" },
+  high: { label: "Alta", className: "text-rose-200/80 border-rose-300/25 bg-rose-400/[0.1]" },
+  critical: { label: "Crítica", className: "text-rose-100 border-rose-400/40 bg-rose-500/[0.16]" },
+};
+
+function reportSnapshot(report: AdminReport | null): ReportSnapshot | null {
+  if (!report || !report.snapshot || typeof report.snapshot !== "object") return null;
+  return report.snapshot as ReportSnapshot;
 }
 
 export function AdminView({
@@ -141,6 +174,8 @@ export function AdminView({
   const [reportNote, setReportNote] = useState("");
   const [deleteContent, setDeleteContent] = useState(false);
   const [punish, setPunish] = useState<"none" | "suspend24" | "suspend72" | "ban">("none");
+  const [banAllMembers, setBanAllMembers] = useState(false);
+  const [banMemberId, setBanMemberId] = useState("");
   const [reportBusy, setReportBusy] = useState(false);
   const [userTarget, setUserTarget] = useState<AdminUser | null>(null);
   const [userAction, setUserAction] = useState<"warn" | "suspend" | "ban" | "unban" | "logoutSessions">("warn");
@@ -151,6 +186,11 @@ export function AdminView({
   const [roleBusy, setRoleBusy] = useState<string | null>(null);
 
   const isOwner = viewerRole === "platform_owner";
+  const isAdministrator = viewerRole === "platform_owner" || viewerRole === "admin";
+  const activeSnapshot = reportSnapshot(reportTarget);
+  const reportMembers = activeSnapshot?.members ?? [];
+  const reportMemberCount = activeSnapshot?.memberCount ?? reportMembers.length;
+  const canManageMembers = isOwner && Boolean(reportTarget) && ["room", "conversation"].includes(reportTarget?.target_type ?? "");
 
   const openReports = reports.filter((report) => report.status === "pending" || report.status === "in_review");
 
@@ -177,6 +217,8 @@ export function AdminView({
     setReportNote(report.resolution_note ?? "");
     setDeleteContent(false);
     setPunish("none");
+    setBanAllMembers(false);
+    setBanMemberId("");
   }
 
   async function submitReport(action: "review" | "resolve" | "reject") {
@@ -194,6 +236,8 @@ export function AdminView({
             : action === "resolve" && punish === "suspend72"
               ? 72
               : undefined,
+        banAllMembers: action === "resolve" ? banAllMembers : false,
+        banUserId: action === "resolve" && banMemberId ? banMemberId : undefined,
       });
       toast.success(
         action === "review" ? "Denúncia marcada em análise." : action === "resolve" ? "Denúncia resolvida." : "Denúncia rejeitada."
@@ -316,7 +360,7 @@ export function AdminView({
                       <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-400/10 text-amber-200/70"><Flag size={11} /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[11px] font-medium text-silver">{report.reason}</span>
-                        <span className="block truncate text-[10px] text-mist/35">{targetLabel(report.target_type)} · por #{report.reporter_username}</span>
+                        <span className="block truncate text-[10px] text-mist/35">{targetLabel(report.target_type)} · {report.source === "automated" ? "sistema" : `por #${report.reporter_username}`}</span>
                       </span>
                       <span className="shrink-0 text-[9px] text-mist/25">{timeAgo(report.created_at)}</span>
                     </button>
@@ -379,13 +423,19 @@ export function AdminView({
             <div className="space-y-3">
               {filteredReports.map((report) => {
                 const status = REPORT_STATUS[report.status] ?? REPORT_STATUS.pending;
+                const severity = SEVERITY_LABEL[report.severity] ?? SEVERITY_LABEL.low;
+                const automated = report.source === "automated";
                 return (
                   <article key={report.id} className="soft-panel p-4">
                     <div className="flex flex-wrap items-start gap-3">
-                      <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl border", status.className)}><Flag size={14} /></span>
+                      <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl border", automated ? severity.className : status.className)}>
+                        {automated ? <AlertTriangle size={14} /> : <Flag size={14} />}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm font-semibold text-silver">{report.reason}</h3>
+                          {automated && <span className="chip !border-rose-300/25 !bg-rose-400/[0.08] !px-2 !py-0.5 !text-[8px] !text-rose-200/80">Automático</span>}
+                          {automated && <span className={cn("chip !px-2 !py-0.5 !text-[8px]", severity.className)}>{severity.label}</span>}
                           <span className={cn("chip !px-2 !py-0.5 !text-[8px]", status.className)}>{status.label}</span>
                           <span className="chip !px-2 !py-0.5 !text-[8px]">{targetLabel(report.target_type)}</span>
                         </div>
@@ -393,13 +443,24 @@ export function AdminView({
                         {report.target_preview && (
                           <p className="mt-1.5 rounded-lg border border-white/[0.05] bg-black/20 px-2.5 py-1.5 text-[10px] italic text-mist/40">“{report.target_preview}”</p>
                         )}
+                        {automated && report.matched_terms.length > 0 && (
+                          <p className="mt-1.5 text-[9px] text-rose-200/50">Termos: {report.matched_terms.slice(0, 8).join(" · ")}</p>
+                        )}
                         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-mist/30">
-                          <span>Denunciado por <Link href={`/profile/${report.reporter_username}`} className="text-violet-300/60 hover:text-violet-200">#{report.reporter_username}</Link></span>
+                          {automated ? (
+                            <span>Detecção automática pelo filtro de conteúdo</span>
+                          ) : (
+                            <span>Denunciado por <Link href={`/profile/${report.reporter_username}`} className="text-violet-300/60 hover:text-violet-200">#{report.reporter_username}</Link></span>
+                          )}
                           {report.reported_username && <span>Alvo: <Link href={`/profile/${report.reported_username}`} className="text-amber-300/60 hover:text-amber-200">#{report.reported_username}</Link></span>}
                           <span>{formatDateTime(report.created_at)}</span>
                           {report.handled_username && <span>por #{report.handled_username}</span>}
                         </p>
                       </div>
+                      {automated && report.snapshot_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={report.snapshot_url} alt="Captura do conteúdo sinalizado" className="h-20 w-36 shrink-0 rounded-lg border border-white/[0.08] object-cover" loading="lazy" />
+                      )}
                       <Button variant="secondary" className="!px-3 !py-1.5 !text-[10px]" onClick={() => openReport(report)} disabled={report.status === "resolved" || report.status === "rejected"}>
                         Analisar
                       </Button>
@@ -530,27 +591,109 @@ export function AdminView({
         {reportTarget && (
           <div className="space-y-4">
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
-              <p className="text-[10px] uppercase tracking-[0.16em] text-mist/30">Descrição do denunciante</p>
+              <p className="text-[10px] uppercase tracking-[0.16em] text-mist/30">
+                {reportTarget.source === "automated" ? "Resumo da detecção" : "Descrição do denunciante"}
+              </p>
               <p className="mt-1 whitespace-pre-wrap text-[12px] leading-5 text-mist/70">{reportTarget.description}</p>
+              {reportTarget.source === "automated" && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className={cn("chip !px-2 !py-0.5 !text-[8px]", (SEVERITY_LABEL[reportTarget.severity] ?? SEVERITY_LABEL.low).className)}>
+                    Severidade {(SEVERITY_LABEL[reportTarget.severity] ?? SEVERITY_LABEL.low).label}
+                  </span>
+                  {(activeSnapshot?.labels ?? []).map((label) => (
+                    <span key={label} className="chip !border-rose-300/20 !bg-rose-400/[0.07] !px-2 !py-0.5 !text-[8px] !text-rose-200/70">{label}</span>
+                  ))}
+                </div>
+              )}
               {reportTarget.target_preview && (
                 <p className="mt-2 rounded-lg border border-white/[0.05] bg-black/20 px-2.5 py-1.5 text-[10px] italic text-mist/40">“{reportTarget.target_preview}”</p>
               )}
               <p className="mt-2 text-[9px] text-mist/30">
-                Por <Link href={`/profile/${reportTarget.reporter_username}`} className="text-violet-300/60">#{reportTarget.reporter_username}</Link>
+                {reportTarget.source === "automated" ? (
+                  <span>Detecção automática pelo filtro de conteúdo</span>
+                ) : reportTarget.reporter_username ? (
+                  <>Por <Link href={`/profile/${reportTarget.reporter_username}`} className="text-violet-300/60">#{reportTarget.reporter_username}</Link></>
+                ) : (
+                  <span>Denunciante removido</span>
+                )}
                 {reportTarget.reported_username && <> · contra <Link href={`/profile/${reportTarget.reported_username}`} className="text-amber-300/60">#{reportTarget.reported_username}</Link></>}
                 {" · "}{formatDateTime(reportTarget.created_at)}
               </p>
+              {reportTarget.source === "automated" && reportTarget.matched_terms.length > 0 && (
+                <p className="mt-1.5 text-[9px] text-rose-200/45">Termos: {reportTarget.matched_terms.join(" · ")}</p>
+              )}
             </div>
+
+            {reportTarget.source === "automated" && reportTarget.snapshot_url && (
+              <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-black/30">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={reportTarget.snapshot_url} alt="Captura automática da sala ou grupo" className="w-full object-cover" loading="lazy" />
+                <p className="px-3 py-2 text-[9px] text-mist/30">Captura gerada no momento da detecção. O conteúdo não foi verificado por humanos.</p>
+              </div>
+            )}
 
             <div>
               <label className="field-label" htmlFor="report-note">Nota interna / resposta</label>
-              <textarea id="report-note" value={reportNote} onChange={(event) => setReportNote(event.target.value)} maxLength={1000} className="field min-h-24 resize-y" placeholder="Explique a decisão. O denunciante receberá um aviso." />
+              <textarea
+                id="report-note"
+                value={reportNote}
+                onChange={(event) => setReportNote(event.target.value)}
+                maxLength={1000}
+                className="field min-h-24 resize-y"
+                placeholder={reportTarget.source === "automated" ? "Registre a decisão da equipe. O proprietário não é avisado automaticamente." : "Explique a decisão. O denunciante receberá um aviso."}
+              />
             </div>
+
+            {canManageMembers && (
+              <div className="space-y-3 rounded-xl border border-rose-300/15 bg-rose-500/[0.04] p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-200/60">Ações sobre os membros</p>
+                <label className="flex items-start gap-2 text-[11px] leading-5 text-mist/65">
+                  <input
+                    type="checkbox"
+                    checked={banAllMembers}
+                    onChange={(event) => {
+                      setBanAllMembers(event.target.checked);
+                      if (event.target.checked) setBanMemberId("");
+                    }}
+                    className="mt-0.5 accent-rose-500"
+                  />
+                  <span>
+                    Banir todos os membros comuns deste alvo <span className="text-rose-200/60">({reportMemberCount})</span>.
+                    <span className="block text-[9px] text-mist/35">Contas da equipe e o dono da plataforma são preservados. Banimentos são globais e encerram as sessões.</span>
+                  </span>
+                </label>
+                <div>
+                  <label className="field-label" htmlFor="report-ban-member">Banir um membro específico</label>
+                  <select
+                    id="report-ban-member"
+                    value={banMemberId}
+                    onChange={(event) => {
+                      setBanMemberId(event.target.value);
+                      if (event.target.value) setBanAllMembers(false);
+                    }}
+                    disabled={banAllMembers}
+                    className="field text-xs disabled:opacity-40"
+                  >
+                    <option value="">Nenhum</option>
+                    {reportMembers.map((member) => (
+                      <option key={member.id} value={member.id} disabled={member.globalRole !== "user"}>
+                        #{member.username} · {member.role}{member.globalRole !== "user" ? " (equipe)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {banAllMembers && (
+                  <p className="rounded-lg border border-rose-300/20 bg-rose-500/[0.08] px-2.5 py-1.5 text-[10px] leading-5 text-rose-100/70">
+                    Atenção: esta ação banirá {reportMemberCount} conta(s) de uma vez. Revise a captura antes de confirmar.
+                  </p>
+                )}
+              </div>
+            )}
 
             {isOwner && reportTarget.reported_username && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="field-label" htmlFor="report-punish">Punição global</label>
+                  <label className="field-label" htmlFor="report-punish">Punição do proprietário</label>
                   <select id="report-punish" value={punish} onChange={(event) => setPunish(event.target.value as typeof punish)} className="field text-xs">
                     <option value="none">Nenhuma</option>
                     <option value="suspend24">Suspender 24 horas</option>
@@ -558,16 +701,39 @@ export function AdminView({
                     <option value="ban">Banir permanentemente</option>
                   </select>
                 </div>
-                <label className="flex items-end gap-2 pb-2.5 text-[11px] text-mist/55">
-                  <input type="checkbox" checked={deleteContent} onChange={(event) => setDeleteContent(event.target.checked)} className="accent-rose-500" />
-                  Excluir o conteúdo denunciado
-                </label>
+                {isAdministrator && (
+                  <label className="flex items-end gap-2 pb-2.5 text-[11px] text-mist/55">
+                    <input type="checkbox" checked={deleteContent} onChange={(event) => setDeleteContent(event.target.checked)} className="accent-rose-500" />
+                    {reportTarget.target_type === "room"
+                      ? "Excluir a sala sinalizada"
+                      : reportTarget.target_type === "conversation"
+                        ? "Excluir o grupo sinalizado"
+                        : reportTarget.target_type === "subroom"
+                          ? "Excluir a sub-sala sinalizada"
+                          : "Excluir o conteúdo denunciado"}
+                  </label>
+                )}
               </div>
             )}
             {(!isOwner || !reportTarget.reported_username) && (
               <label className="flex items-center gap-2 text-[11px] text-mist/55">
-                <input type="checkbox" checked={deleteContent} onChange={(event) => setDeleteContent(event.target.checked)} className="accent-rose-500" />
-                Excluir o conteúdo denunciado, se aplicável
+                <input
+                  type="checkbox"
+                  checked={deleteContent}
+                  onChange={(event) => setDeleteContent(event.target.checked)}
+                  className="accent-rose-500"
+                  disabled={["room", "conversation", "subroom"].includes(reportTarget.target_type) && !isAdministrator}
+                />
+                {reportTarget.target_type === "room"
+                  ? "Excluir a sala sinalizada, se aplicável"
+                  : reportTarget.target_type === "conversation"
+                    ? "Excluir o grupo sinalizado, se aplicável"
+                    : reportTarget.target_type === "subroom"
+                      ? "Excluir a sub-sala sinalizada, se aplicável"
+                      : "Excluir o conteúdo denunciado, se aplicável"}
+                {["room", "conversation", "subroom"].includes(reportTarget.target_type) && !isAdministrator && (
+                  <span className="text-[9px] text-mist/30">(apenas administração)</span>
+                )}
               </label>
             )}
           </div>

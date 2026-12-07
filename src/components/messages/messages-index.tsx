@@ -79,12 +79,19 @@ export function MessagesIndex({ conversations }: { conversations: ConversationIt
   }
 
   function toggleUser(user: PickUser) {
-    setSelected((current) => {
-      if (current.some((item) => item.id === user.id)) {
-        return current.filter((item) => item.id !== user.id);
-      }
-      return mode === "dm" ? [user] : [...current, user];
-    });
+    if (selected.some((item) => item.id === user.id)) {
+      setSelected(selected.filter((item) => item.id !== user.id));
+      return;
+    }
+    if (mode === "dm") {
+      setSelected([user]);
+      return;
+    }
+    if (selected.length >= 4) {
+      toast.error("Um grupo pode ter no máximo 5 pessoas, incluindo você.");
+      return;
+    }
+    setSelected([...selected, user]);
   }
 
   async function create() {
@@ -245,7 +252,7 @@ export function MessagesIndex({ conversations }: { conversations: ConversationIt
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={mode === "dm" ? "Nova conversa" : "Novo grupo"}
-        description={mode === "dm" ? "Escolha um viajante para iniciar uma conversa privada." : "Reúna aliados em um grupo. Você será o líder e poderá gerenciar participantes."}
+        description={mode === "dm" ? "Escolha um viajante para iniciar uma conversa privada." : "Reúna até 5 pessoas, incluindo você. Você será o líder e poderá gerenciar participantes."}
       >
         <div className="space-y-4">
           <div className="flex gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1">
@@ -278,8 +285,11 @@ export function MessagesIndex({ conversations }: { conversations: ConversationIt
           )}
 
           <div>
-            <span className="field-label">{mode === "dm" ? "Viajante" : "Participantes"}</span>
+            <span className="field-label">{mode === "dm" ? "Viajante" : "Participantes (máx. 5)"}</span>
             <UserPicker selected={selected} onToggle={toggleUser} autoFocus />
+            {mode === "group" && (
+              <p className="mt-1.5 text-[10px] text-mist/35">Você + {selected.length} de 4 convidados. Grupos têm no máximo 5 pessoas.</p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 border-t border-white/[0.06] pt-4">

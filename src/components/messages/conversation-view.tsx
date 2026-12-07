@@ -526,11 +526,15 @@ export function ConversationView({
   }
 
   function toggleAdd(user: PickUser) {
-    setAddSelected((current) =>
-      current.some((item) => item.id === user.id)
-        ? current.filter((item) => item.id !== user.id)
-        : [...current, user]
-    );
+    if (addSelected.some((item) => item.id === user.id)) {
+      setAddSelected(addSelected.filter((item) => item.id !== user.id));
+      return;
+    }
+    if (members.length + addSelected.length >= 5) {
+      toast.error("O grupo pode ter no máximo 5 pessoas, incluindo você.");
+      return;
+    }
+    setAddSelected([...addSelected, user]);
   }
 
   const renderedMessages = useMemo(() => {
@@ -1052,7 +1056,7 @@ export function ConversationView({
         open={addOpen}
         onClose={() => setAddOpen(false)}
         title="Adicionar participantes"
-        description="Busque viajantes e selecione quem entra no grupo."
+        description={`Busque viajantes e selecione quem entra no grupo. Limite de 5 pessoas, incluindo você (${members.length}/5).`}
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setAddOpen(false)} disabled={adding}>Cancelar</Button>
@@ -1063,6 +1067,11 @@ export function ConversationView({
         }
       >
         <UserPicker selected={addSelected} onToggle={toggleAdd} excludeIds={members.map((member) => member.id)} autoFocus />
+        {members.length >= 5 ? (
+          <p className="mt-2 text-[10px] text-amber-200/60">O grupo já atingiu o limite de 5 pessoas.</p>
+        ) : (
+          <p className="mt-2 text-[10px] text-mist/35">Você pode adicionar mais {5 - members.length} pessoa(s).</p>
+        )}
       </Modal>
 
       <ConfirmDialog

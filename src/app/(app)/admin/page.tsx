@@ -53,6 +53,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     query<AdminReport>(
       `SELECT r.id, r.target_type, r.target_id, r.reported_user_id, r.reason, r.description,
               r.status, r.resolution_note, r.created_at, r.updated_at,
+              r.source, r.severity, r.matched_terms, r.snapshot_url, r.snapshot,
               reporter.username AS reporter_username,
               reported.username AS reported_username,
               handled.username AS handled_username,
@@ -61,10 +62,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 WHEN 'private_message' THEN (SELECT left(pm.content, 280) FROM private_messages pm WHERE pm.id = r.target_id)
                 WHEN 'comment' THEN (SELECT left(c.content, 280) FROM comments c WHERE c.id = r.target_id)
                 WHEN 'room' THEN (SELECT rm2.name FROM rooms rm2 WHERE rm2.id = r.target_id)
+                WHEN 'conversation' THEN (SELECT cv.name FROM conversations cv WHERE cv.id = r.target_id)
+                WHEN 'subroom' THEN (SELECT sr.name FROM room_subrooms sr WHERE sr.id = r.target_id)
                 WHEN 'user' THEN (SELECT up.status_text FROM profiles up WHERE up.user_id = r.reported_user_id)
               END AS target_preview
          FROM reports r
-         JOIN users reporter ON reporter.id = r.reporter_id
+         LEFT JOIN users reporter ON reporter.id = r.reporter_id
          LEFT JOIN users reported ON reported.id = r.reported_user_id
          LEFT JOIN users handled ON handled.id = r.handled_by
         ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'in_review' THEN 1 ELSE 2 END, r.created_at DESC
