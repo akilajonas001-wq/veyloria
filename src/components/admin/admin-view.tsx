@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
+  ArrowUpRight,
   Ban,
   BarChart3,
   Check,
@@ -223,6 +224,10 @@ export function AdminView({
 
   async function submitReport(action: "review" | "resolve" | "reject") {
     if (!reportTarget) return;
+    if (action === "resolve" && deleteContent && reportTarget.target_type === "room" && reportNote.trim().length < 10) {
+      toast.error("Informe o motivo da exclusão. Ele será enviado ao proprietário da sala.");
+      return;
+    }
     setReportBusy(true);
     try {
       await patchJson(`/api/admin/reports/${reportTarget.id}`, {
@@ -633,6 +638,15 @@ export function AdminView({
                 <p className="mt-1.5 text-[9px] text-rose-200/45">Termos: {reportTarget.matched_terms.join(" · ")}</p>
               )}
             </div>
+
+            {reportTarget.target_type === "room" && reportTarget.target_id && (
+              <Link
+                href={`/rooms/${reportTarget.target_id}`}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-gold/20 bg-gold/[0.06] px-3 py-2.5 text-[11px] font-semibold text-gold/85 transition hover:bg-gold/[0.11]"
+              >
+                <Shield size={12} /> Abrir sala no modo fundador <ArrowUpRight size={12} />
+              </Link>
+            )}
 
             {reportTarget.source === "automated" && reportTarget.snapshot_url && (
               <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-black/30">

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { cleanText, jsonError, parseBody, requireApiUser } from "@/lib/api";
+import { ApiError, cleanText, isStaff, jsonError, parseBody, requireApiUser } from "@/lib/api";
 import { one, query } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
-import { presenceExpr, requireRoomMember, requireRoomOwner } from "@/lib/permissions";
-import { notifyRoomMembers } from "@/lib/notifications";
+import { getMembership, getRoom, presenceExpr } from "@/lib/permissions";
+import { createNotification, notifyRoomMembers } from "@/lib/notifications";
 import { screenContent } from "@/lib/moderation";
+import { logRoomOversight } from "@/lib/oversight";
 
 const patchSchema = z.object({
   name: z.string().trim().min(3).max(60).optional(),
@@ -25,7 +26,11 @@ export async function PATCH(request: Request, { params }: Params) {
   try {
     const user = await requireApiUser();
     const { id } = await params;
-    await requireRoomOwner(id, user.id);
+    const room = await getRoom(id);
+    const staffOversight = isStaff(user.global_role) && room.owner_id !== user.id;
+    if (room.owner_id !== user.id && !isStaff(user.global_role)) {
+      throw new ApiError(403, "Apenas o proprietário ou a equipe pode alterar esta sala.");
+    }
     const data = await parseBody(request, patchSchema);
 
     const fields: string[] = [];
@@ -80,6 +85,12 @@ export async function PATCH(request: Request, { params }: Params) {
       },
       user.id
     );
+    if (staffOversight) {
+      await logRoomOversight(user.id, id, "room:oversight_update", {
+        fields: Object.keys(data),
+        ownerId: room.owner_id,
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     return jsonError(error);
@@ -90,21 +101,90 @@ export async function DELETE(request: Request, { params }: Params) {
   try {
     const user = await requireApiUser();
     const { id } = await params;
-    const room = await requireRoomOwner(id, user.id);
-    await notifyRoomMembers(
-      id,
-      {
+    const room = await getRoom(id);
+    const staff = isStaff(user.global_role);
+    const isRoomOwner = room.owner_id === user.id;
+
+    if (!isRoomOwner && !staff) {
+      throw new ApiError(403, "Apenas o proprietário ou a equipe pode excluir esta sala.");
+    }
+
+    // Quando a equipe encerra a sala de outra pessoa, o motivo é obrigatório
+    // e chega diretamente ao proprietário.
+    let reason: string | null = null;
+    if (!isRoomOwner) {
+      const data = await parseBody(
+        request,
+        z.object({
+          reason: z
+            .string()
+            .trim()
+            .min(10, "Informe um motivo com pelo menos 10 caracteres.")
+            .max(600, "O motivo deve ter no máximo 600 caracteres."),
+        })
+      );
+      reason = cleanText(data.reason, 600);
+    }
+
+    if (reason) {
+      await createNotification({
+        userId: room.owner_id,
         actorId: user.id,
         type: "room_deleted",
-        title: "Sala encerrada",
-        body: `A sala “${room.name}” foi excluída pelo proprietário.`,
+        title: "Sala excluída pela administração",
+        body: `A sala “${room.name}” foi excluída pela equipe da Veyloria. Motivo: ${reason}`,
         entityType: "room",
         entityId: id,
+        data: { roomId: id, roomName: room.name, reason },
         force: true,
-      },
-      user.id
-    );
+      });
+
+      const otherMembers = await query<{ user_id: string }>(
+        "SELECT user_id FROM room_members WHERE room_id = $1 AND user_id <> $2 AND user_id <> $3",
+        [id, room.owner_id, user.id]
+      );
+      await Promise.all(
+        otherMembers.map((member) =>
+          createNotification({
+            userId: member.user_id,
+            actorId: user.id,
+            type: "room_deleted",
+            title: "Sala encerrada",
+            body: `A sala “${room.name}” foi encerrada pela administração da plataforma.`,
+            entityType: "room",
+            entityId: id,
+            data: { roomId: id, roomName: room.name },
+            force: true,
+          })
+        )
+      );
+    } else {
+      await notifyRoomMembers(
+        id,
+        {
+          actorId: user.id,
+          type: "room_deleted",
+          title: "Sala encerrada",
+          body: `A sala “${room.name}” foi excluída pelo proprietário.`,
+          entityType: "room",
+          entityId: id,
+          force: true,
+        },
+        user.id
+      );
+    }
+
     await query("UPDATE rooms SET deleted_at = now() WHERE id = $1", [id]);
+
+    if (staff) {
+      await logRoomOversight(user.id, id, "room:delete", {
+        reason,
+        ownerId: room.owner_id,
+        byFounder: !isRoomOwner,
+        roomName: room.name,
+      });
+    }
+
     await emitRoomEvent(id, "room:deleted", { roomId: id, by: user.id });
     return NextResponse.json({ ok: true });
   } catch (error) {
@@ -116,7 +196,10 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const user = await requireApiUser();
     const { id } = await params;
-    const membership = await requireRoomMember(id, user.id);
+    const membership = await getMembership(id, user.id);
+    if (!membership && !isStaff(user.global_role)) {
+      throw new ApiError(403, "Você não participa desta sala.");
+    }
 
     const room = await one<{
       id: string;
@@ -177,7 +260,7 @@ export async function GET(_request: Request, { params }: Params) {
 
     return NextResponse.json({
       room: { ...room, member_count: Number(room.member_count) },
-      role: membership.role,
+      role: membership?.role ?? null,
       members,
     });
   } catch (error) {

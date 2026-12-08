@@ -24,7 +24,8 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!message || message.deleted_at) return NextResponse.json({ error: "Mensagem não encontrada." }, { status: 404 });
 
     const membership = await getMembership(id, user.id);
-    if (!membership) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
+    const staff = isStaff(user.global_role);
+    if (!membership && !staff) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
 
     if (data.content !== undefined) {
       if (message.author_id !== user.id) {
@@ -36,7 +37,7 @@ export async function PATCH(request: Request, { params }: Params) {
     }
 
     if (data.highlight !== undefined) {
-      if (membership.role !== "owner" && membership.role !== "admin" && !isStaff(user.global_role)) {
+      if (membership?.role !== "owner" && membership?.role !== "admin" && !staff) {
         return NextResponse.json({ error: "Apenas a administração pode destacar mensagens." }, { status: 403 });
       }
       await query("UPDATE room_messages SET is_highlighted = $1 WHERE id = $2", [data.highlight, messageId]);
@@ -59,8 +60,9 @@ export async function DELETE(request: Request, { params }: Params) {
     );
     if (!message) return NextResponse.json({ error: "Mensagem não encontrada." }, { status: 404 });
     const membership = await getMembership(id, user.id);
-    if (!membership) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
-    const canDelete = message.author_id === user.id || membership.role === "owner" || isStaff(user.global_role);
+    const staff = isStaff(user.global_role);
+    if (!membership && !staff) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
+    const canDelete = message.author_id === user.id || membership?.role === "owner" || staff;
     if (!canDelete) {
       return NextResponse.json({ error: "Você não tem permissão para excluir esta mensagem." }, { status: 403 });
     }

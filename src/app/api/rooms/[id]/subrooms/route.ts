@@ -4,8 +4,9 @@ import { cleanText, isStaff, jsonError, parseBody, requireApiUser } from "@/lib/
 import { one, query } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
 import { createNotification } from "@/lib/notifications";
-import { requireRoomMember, requireRoomOwner } from "@/lib/permissions";
+import { getMembership } from "@/lib/permissions";
 import { screenContent } from "@/lib/moderation";
+import { logRoomOversight } from "@/lib/oversight";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -54,8 +55,10 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const user = await requireApiUser();
     const { id } = await params;
-    const membership = await requireRoomMember(id, user.id);
-    const isOwner = membership.role === "owner";
+    const membership = await getMembership(id, user.id);
+    const staff = isStaff(user.global_role);
+    if (!membership && !staff) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
+    const isOwner = membership?.role === "owner" || staff;
 
     const subrooms = await query<SubroomRow>(
       `SELECT ${selectFields}
@@ -92,8 +95,10 @@ export async function POST(request: Request, { params }: Params) {
     if (!room) return NextResponse.json({ error: "Sala não encontrada." }, { status: 404 });
 
     if (data.action === "create") {
-      const membership = await requireRoomMember(id, user.id);
-      const direct = membership.role === "owner" || membership.role === "admin" || isStaff(user.global_role);
+      const membership = await getMembership(id, user.id);
+      const staff = isStaff(user.global_role);
+      if (!membership && !staff) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
+      const direct = membership?.role === "owner" || membership?.role === "admin" || staff;
       const name = cleanText(data.name, 60);
       const description = cleanText(data.description ?? "", 1200);
       if (name.length < 3) return NextResponse.json({ error: "O nome da sub-sala deve ter pelo menos 3 caracteres." }, { status: 422 });
@@ -154,6 +159,14 @@ export async function POST(request: Request, { params }: Params) {
         }).catch((error) => console.error("Falha na triagem automática de sub-sala.", error));
       }
 
+      if (staff) {
+        await logRoomOversight(user.id, id, "room:subroom_create", {
+          subroomId: subroom?.id ?? null,
+          name,
+          status: subroom?.status ?? null,
+        });
+      }
+
       await emitRoomEvent(id, "room:subrooms", {
         roomId: id,
         subroomId: subroom?.id,
@@ -164,7 +177,8 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     if (data.action === "cancel") {
-      await requireRoomMember(id, user.id);
+      const membership = await getMembership(id, user.id);
+      if (!membership) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
       const subroom = await one<{ id: string; name: string; created_by: string; status: string }>(
         "SELECT id, name, created_by, status FROM room_subrooms WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL",
         [data.subroomId, id]
@@ -181,7 +195,9 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json({ ok: true });
     }
 
-    await requireRoomOwner(id, user.id);
+    if (room.owner_id !== user.id && !isStaff(user.global_role)) {
+      return NextResponse.json({ error: "Apenas o proprietário ou a equipe pode fazer isso." }, { status: 403 });
+    }
 
     const subroom = await one<SubroomRow>(
       `SELECT ${selectFields}
@@ -242,6 +258,13 @@ export async function POST(request: Request, { params }: Params) {
 
     // delete
     await query("DELETE FROM room_subrooms WHERE id = $1 AND room_id = $2", [subroom.id, id]);
+    if (isStaff(user.global_role)) {
+      await logRoomOversight(user.id, id, "room:subroom_delete", {
+        subroomId: subroom.id,
+        name: subroom.name,
+        status: subroom.status,
+      });
+    }
     await emitRoomEvent(id, "room:subrooms", { roomId: id, subroomId: subroom.id, status: "deleted" });
     return NextResponse.json({ ok: true });
   } catch (error) {

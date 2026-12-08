@@ -5,6 +5,7 @@ import { one, query } from "@/lib/db";
 import { getMembership, isBanned, isMuted, presenceExpr } from "@/lib/permissions";
 import { getEquippedTitlesForUsers } from "@/lib/titles-query";
 import { isStaffRole } from "@/lib/utils";
+import type { RoomRole } from "@/types";
 import { RoomPreview } from "@/components/rooms/room-preview";
 import {
   RoomView,
@@ -56,7 +57,10 @@ export default async function RoomPage({
   };
 
   const membership = await getMembership(id, viewer.id);
-  if (!membership) {
+  const staff = isStaffRole(viewer.global_role);
+  const observer = !membership && staff;
+
+  if (!membership && !staff) {
     const ban = await isBanned(id, viewer.id);
     const pending = await one<{ id: string }>(
       "SELECT id FROM room_join_requests WHERE room_id = $1 AND user_id = $2 AND status = 'pending'",
@@ -64,6 +68,10 @@ export default async function RoomPage({
     );
     return <RoomPreview room={normalizedRoom} banned={Boolean(ban)} pending={Boolean(pending)} />;
   }
+
+  // Para a equipe, a visão completa usa os mesmos poderes do proprietário.
+  // Sem membership, o modo é de observação silenciosa.
+  const effectiveRole: RoomRole = membership?.role ?? "owner";
 
   const [members, rows, favorite, mute, sheets, subrooms] = await Promise.all([
     query<RoomMemberInfo>(
@@ -103,7 +111,7 @@ export default async function RoomPage({
       "SELECT 1 AS id FROM favorites WHERE user_id = $1 AND target_type = 'room' AND target_id = $2",
       [viewer.id, id]
     ),
-    isMuted(id, viewer.id),
+    membership ? isMuted(id, viewer.id) : Promise.resolve(null),
     query<RoomSheetInfo>(
       `SELECT s.id, s.user_id, s.room_id, s.name, s.is_default, s.data, s.content,
               s.image_url, s.background_url, s.updated_at,
@@ -137,11 +145,11 @@ export default async function RoomPage({
           )
         ORDER BY CASE s.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
                  s.created_at ASC`,
-      [id, viewer.id, membership.role === "owner"]
+      [id, viewer.id, effectiveRole === "owner"]
     ),
   ]);
 
-  const canModerate = membership.role === "owner" || membership.role === "admin" || isStaffRole(viewer.global_role);
+  const canModerate = effectiveRole === "owner" || effectiveRole === "admin" || staff;
 
   let moderation: RoomModerationData | null = null;
   if (canModerate) {
@@ -208,8 +216,9 @@ export default async function RoomPage({
   return (
     <RoomView
       room={normalizedRoom}
-      role={membership.role}
-      isStaff={isStaffRole(viewer.global_role)}
+      role={effectiveRole}
+      isStaff={staff}
+      isObserver={observer}
       currentUserId={viewer.id}
       initialMembers={members.map((member) => ({
         ...member,

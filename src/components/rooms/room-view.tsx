@@ -22,6 +22,7 @@ import {
   Link2,
   Loader2,
   LockKeyhole,
+  LogIn,
   LogOut,
   MessageCircle,
   Pencil,
@@ -286,6 +287,7 @@ export function RoomView({
   room,
   role,
   isStaff,
+  isObserver,
   currentUserId,
   initialMembers,
   initialMessages,
@@ -300,6 +302,8 @@ export function RoomView({
   room: RoomDetail;
   role: RoomRole;
   isStaff: boolean;
+  /** Equipe acompanhando sem membership: leitura silenciosa e sem composer. */
+  isObserver: boolean;
   currentUserId: string;
   initialMembers: RoomMemberInfo[];
   initialMessages: RoomMessageInfo[];
@@ -342,6 +346,10 @@ export function RoomView({
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [deleteReasonOpen, setDeleteReasonOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteRoomBusy, setDeleteRoomBusy] = useState(false);
 
   const [warnTarget, setWarnTarget] = useState<RoomMemberInfo | null>(null);
   const [warnReason, setWarnReason] = useState("");
@@ -413,9 +421,11 @@ export function RoomView({
   const subroomCoverInput = useRef<HTMLInputElement>(null);
   const switchedSubroomRef = useRef(false);
 
-  const isOwner = role === "owner";
-  const canManage = role === "owner" || role === "admin";
-  const canModerate = canManage || isStaff;
+  const isRoomOwner = role === "owner";
+  // A equipe exerce os mesmos poderes do proprietário, com ou sem membership.
+  const isOwner = isRoomOwner || isStaff;
+  const canManage = isRoomOwner || role === "admin" || isStaff;
+  const canModerate = canManage;
   const muted = Boolean(mutedUntil && new Date(mutedUntil).getTime() > Date.now());
   const onlineMembers = members.filter((member) => member.presence === "online").length;
   const selfMember = members.find((member) => member.id === currentUserId);
@@ -568,8 +578,9 @@ export function RoomView({
   }
 
   const markRead = useCallback(() => {
+    if (isObserver) return;
     postJson(`/api/rooms/${room.id}/read`, {}).catch(() => {});
-  }, [room.id]);
+  }, [isObserver, room.id]);
 
   const scrollToBottom = useCallback((smooth = false) => {
     bottomRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" });
@@ -696,6 +707,38 @@ export function RoomView({
       toast.success("Link de convite copiado.");
     } catch {
       toast.info(link);
+    }
+  }
+
+  async function joinAsFounder() {
+    if (joinBusy) return;
+    setJoinBusy(true);
+    try {
+      await postJson(`/api/rooms/${room.id}/oversight`, { action: "join" });
+      toast.success("Você agora participa da sala como membro.");
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível entrar na sala.");
+    } finally {
+      setJoinBusy(false);
+    }
+  }
+
+  async function deleteRoomAsFounder() {
+    if (deleteReason.trim().length < 10 || deleteRoomBusy) return;
+    setDeleteRoomBusy(true);
+    try {
+      await apiFetch(`/api/rooms/${room.id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: deleteReason.trim() }),
+      });
+      toast.success("Sala excluída. O proprietário recebeu o motivo.");
+      router.push("/explore");
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível excluir a sala.");
+    } finally {
+      setDeleteRoomBusy(false);
     }
   }
 
@@ -1562,12 +1605,14 @@ export function RoomView({
         {panelTab === "members" && <div className="space-y-0.5">{members.map(memberRow)}</div>}
         {panelTab === "sheets" && (
           <div className="space-y-2">
-            <button
-              onClick={openCreateSheet}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-violet-300/25 bg-violet-500/[0.06] px-3 py-2.5 text-[11px] font-medium text-violet-100/90 transition hover:bg-violet-500/[0.11]"
-            >
-              <Plus size={11} /> Criar minha ficha
-            </button>
+            {!isObserver && (
+              <button
+                onClick={openCreateSheet}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-violet-300/25 bg-violet-500/[0.06] px-3 py-2.5 text-[11px] font-medium text-violet-100/90 transition hover:bg-violet-500/[0.11]"
+              >
+                <Plus size={11} /> Criar minha ficha
+              </button>
+            )}
 
             <div className="relative">
               <Search size={11} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mist/70" />
@@ -1697,14 +1742,29 @@ export function RoomView({
             </Button>
           </>
         )}
-        <Button variant="ghost" className="w-full !justify-start !text-[11px]" onClick={() => setReportRoomOpen(true)}>
-          <Flag size={12} /> Denunciar sala
-        </Button>
-        {isOwner ? (
-          <Button variant="ghost" className="w-full !justify-start !text-[11px] !text-rose-300/70" onClick={() => setConfirm({ kind: "deleteRoom" })}>
+        {!isObserver && (
+          <Button variant="ghost" className="w-full !justify-start !text-[11px]" onClick={() => setReportRoomOpen(true)}>
+            <Flag size={12} /> Denunciar sala
+          </Button>
+        )}
+        {isObserver && (
+          <Button variant="secondary" className="w-full !justify-start !text-[11px]" onClick={joinAsFounder} disabled={joinBusy}>
+            {joinBusy ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />} Participar da sala
+          </Button>
+        )}
+        {isOwner && (
+          <Button
+            variant="ghost"
+            className="w-full !justify-start !text-[11px] !text-rose-300/70"
+            onClick={() => {
+              if (isRoomOwner) setConfirm({ kind: "deleteRoom" });
+              else setDeleteReasonOpen(true);
+            }}
+          >
             <Trash2 size={12} /> Excluir sala
           </Button>
-        ) : (
+        )}
+        {!isRoomOwner && !isObserver && (
           <Button variant="ghost" className="w-full !justify-start !text-[11px] !text-rose-300/70" onClick={() => setConfirm({ kind: "leave" })}>
             <LogOut size={12} /> Sair da sala
           </Button>
@@ -1757,6 +1817,11 @@ export function RoomView({
                 {room.is_private ? "Privada" : room.join_policy === "request" ? "Aprovação" : "Aberta"}
               </span>
               {selfMember?.role && <span className="chip !px-2 !py-0.5 !text-[10px] text-violet-200/85">{roleLabel(selfMember.role)}</span>}
+              {isObserver && (
+                <span className="chip !gap-1 !border-gold/20 !bg-gold/[0.08] !px-2 !py-0.5 !text-[10px] text-gold/90">
+                  <Shield size={8} /> Modo fundador
+                </span>
+              )}
             </div>
             <p className="line-clamp-2 break-words text-[13px] text-mist/90 sm:truncate sm:text-[13px]">
               {members.length} viajante{members.length === 1 ? "" : "s"} · {onlineMembers} online · por #{room.owner_username}
@@ -1765,9 +1830,11 @@ export function RoomView({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <IconButton label={favorite ? "Remover dos favoritos" : "Favoritar sala"} onClick={toggleFavorite} disabled={favoriteBusy} className="hidden sm:inline-grid">
-              <Star size={15} className={favorite ? "fill-gold text-gold" : ""} />
-            </IconButton>
+            {!isObserver && (
+              <IconButton label={favorite ? "Remover dos favoritos" : "Favoritar sala"} onClick={toggleFavorite} disabled={favoriteBusy} className="hidden sm:inline-grid">
+                <Star size={15} className={favorite ? "fill-gold text-gold" : ""} />
+              </IconButton>
+            )}
             <IconButton label="Sub-salas" onClick={() => setSubroomsOpen(true)} className="hidden sm:inline-grid">
               <Layers size={15} />
             </IconButton>
@@ -1798,6 +1865,24 @@ export function RoomView({
           </div>
         </div>
       </header>
+
+      {isObserver && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gold/15 bg-gold/[0.05] px-3 py-2 sm:px-5">
+          <Shield size={13} className="shrink-0 text-gold/80" />
+          <p className="min-w-0 flex-1 text-[11px] leading-4 text-gold/80">
+            <span className="font-semibold text-gold">Modo fundador.</span> Você pode ler, silenciar, banir, apagar mensagens,
+            gerenciar sub-salas e excluir a sala. Ninguém é avisado da sua presença.
+          </p>
+          <button
+            type="button"
+            onClick={joinAsFounder}
+            disabled={joinBusy}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.10] px-3 py-1 text-[11px] font-semibold text-gold transition hover:bg-gold/[0.16] disabled:opacity-50"
+          >
+            {joinBusy ? <Loader2 size={11} className="animate-spin" /> : <LogIn size={11} />} Participar da sala
+          </button>
+        </div>
+      )}
 
       <div className="shrink-0 border-b border-white/[0.06] bg-[#070a14]/75">
         <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 sm:px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -2182,6 +2267,24 @@ export function RoomView({
             </div>
           )}
 
+          {isObserver ? (
+            <div className="border-t border-white/[0.07] bg-[#080b16]/80 px-3 py-2.5 backdrop-blur sm:px-5">
+              <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border border-gold/15 bg-gold/[0.04] px-3 py-2.5">
+                <Shield size={13} className="shrink-0 text-gold/75" />
+                <p className="min-w-0 flex-1 text-[11px] leading-4 text-mist/70">
+                  Você está observando em silêncio. Para conversar, entre como membro.
+                </p>
+                <button
+                  type="button"
+                  onClick={joinAsFounder}
+                  disabled={joinBusy}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.10] px-3 py-1 text-[11px] font-semibold text-gold transition hover:bg-gold/[0.16] disabled:opacity-50"
+                >
+                  {joinBusy ? <Loader2 size={11} className="animate-spin" /> : <LogIn size={11} />} Participar
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="border-t border-white/[0.07] bg-[#080b16]/80 px-3 py-2.5 backdrop-blur sm:px-5">
             <div className="mx-auto max-w-3xl">
               {image && (
@@ -2278,6 +2381,7 @@ export function RoomView({
               <p className="mt-1 hidden text-right text-[11px] text-mist/65 sm:block">Enter envia · Shift + Enter quebra a linha</p>
             </div>
           </div>
+          )}
         </div>
 
         <aside className="hidden w-80 shrink-0 border-l border-white/[0.07] bg-[#070a14]/55 xl:block">
@@ -3137,6 +3241,56 @@ export function RoomView({
           <div>
             <label className="field-label" htmlFor="ban-reason">Motivo</label>
             <textarea id="ban-reason" value={banReason} onChange={(event) => setBanReason(event.target.value)} minLength={3} maxLength={500} className="field min-h-24 resize-y" placeholder="Explique o motivo do banimento..." />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={deleteReasonOpen}
+        onClose={() => {
+          if (deleteRoomBusy) return;
+          setDeleteReasonOpen(false);
+          setDeleteReason("");
+        }}
+        title="Excluir sala como fundador"
+        description={isRoomOwner ? "Esta ação encerra a sala para todos." : `A sala “${room.name}” pertence a #${room.owner_username}.`}
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDeleteReasonOpen(false);
+                setDeleteReason("");
+              }}
+              disabled={deleteRoomBusy}
+            >
+              Cancelar
+            </Button>
+            <Button variant="danger" onClick={deleteRoomAsFounder} disabled={deleteRoomBusy || deleteReason.trim().length < 10}>
+              {deleteRoomBusy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir sala
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="rounded-xl border border-rose-300/15 bg-rose-500/[0.05] p-3 text-[11px] leading-5 text-rose-100/70">
+            A sala será encerrada para todos os membros. O proprietário receberá uma notificação com o motivo informado.
+            Sua presença permanece silenciosa para a sala.
+          </div>
+          <div>
+            <label className="field-label" htmlFor="delete-room-reason">Motivo da exclusão</label>
+            <textarea
+              id="delete-room-reason"
+              value={deleteReason}
+              onChange={(event) => setDeleteReason(event.target.value)}
+              minLength={10}
+              maxLength={600}
+              className="field min-h-28 resize-y"
+              placeholder="Explique o que foi encontrado nesta sala e por que ela está sendo encerrada..."
+              autoFocus
+            />
+            <p className="mt-1 text-right text-[10px] text-mist/45">{deleteReason.trim().length}/600 · mínimo 10</p>
           </div>
         </div>
       </Modal>

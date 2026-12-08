@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { jsonError, parseBody, requireApiUser } from "@/lib/api";
+import { isStaff, jsonError, parseBody, requireApiUser } from "@/lib/api";
 import { one, query, transaction } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
 import { createNotification } from "@/lib/notifications";
-import { assertCanInvite, isBanned, requireRoomAdmin, getMembership } from "@/lib/permissions";
+import { assertCanInvite, isBanned, getMembership } from "@/lib/permissions";
 
 const createSchema = z.object({
   action: z.literal("invite"),
@@ -25,7 +25,13 @@ export async function POST(request: Request) {
     const data = await parseBody(request, schema);
 
     if (data.action === "invite") {
-      await requireRoomAdmin(data.roomId, user.id);
+      const membership = await getMembership(data.roomId, user.id);
+      if (!membership && !isStaff(user.global_role)) {
+        return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
+      }
+      if (membership && membership.role !== "owner" && membership.role !== "admin" && !isStaff(user.global_role)) {
+        return NextResponse.json({ error: "Apenas administradores da sala podem convidar." }, { status: 403 });
+      }
       const room = await one<{ id: string; name: string; is_private: boolean; deleted_at: string | null; owner_id: string }>(
         "SELECT id,name,is_private,deleted_at,owner_id FROM rooms WHERE id = $1",
         [data.roomId]

@@ -5,6 +5,7 @@ import { one, query, transaction } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
 import { createNotification } from "@/lib/notifications";
 import { getMembership } from "@/lib/permissions";
+import { logRoomOversight } from "@/lib/oversight";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -22,11 +23,21 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("respondJoin"), requestId: z.string().uuid(), accept: z.boolean() }),
 ]);
 
-async function logAction(roomId: string, actorId: string, action: string, targetId: string | null, details: Record<string, unknown>) {
+async function logAction(
+  roomId: string,
+  actorId: string,
+  action: string,
+  targetId: string | null,
+  details: Record<string, unknown>,
+  oversight = false
+) {
   await query(
     "INSERT INTO moderation_logs (room_id,actor_id,action,target_id,details) VALUES ($1,$2,$3,$4,$5)",
     [roomId, actorId, action, targetId, JSON.stringify(details)]
   );
+  if (oversight) {
+    await logRoomOversight(actorId, roomId, `room:${action}`, { targetId, ...details });
+  }
 }
 
 async function notify(roomId: string, targetId: string, actorId: string, title: string, body: string) {
@@ -50,9 +61,11 @@ export async function POST(request: Request, { params }: Params) {
     const { id } = await params;
     const data = await parseBody(request, schema);
     const membership = await getMembership(id, user.id);
-    if (!membership) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
-    const isOwner = membership.role === "owner";
-    const isAdmin = membership.role === "admin" || isOwner;
+    const staff = isStaff(user.global_role);
+    if (!membership && !staff) return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
+    // A equipe tem os mesmos poderes do proprietário, mesmo sem membership.
+    const isOwner = membership?.role === "owner" || staff;
+    const isAdmin = membership?.role === "admin" || isOwner;
 
     if (!isAdmin) return NextResponse.json({ error: "Apenas a administração da sala pode fazer isso." }, { status: 403 });
 
@@ -107,6 +120,13 @@ export async function POST(request: Request, { params }: Params) {
         );
         return result.rows[0].id;
       });
+      if (staff) {
+        await logRoomOversight(user.id, id, "room:warn", {
+          targetId: data.targetId,
+          warningId,
+          reason: cleanText(data.reason, 500),
+        });
+      }
       await notify(id, data.targetId, user.id, "Advertência recebida", `Você recebeu uma advertência em “${room.name}”. Motivo: ${cleanText(data.reason, 500)}`);
       const count = await one<{ count: string }>(
         "SELECT count(*)::text AS count FROM moderation_warnings WHERE room_id = $1 AND target_id = $2 AND revoked_at IS NULL",
@@ -138,7 +158,7 @@ export async function POST(request: Request, { params }: Params) {
           [id, data.targetId, user.id, cleanText(data.reason || "", 300) || null, String(duration)]
         );
       }
-      await logAction(id, user.id, "mute", data.targetId, { durationMinutes: duration, reason: data.reason });
+      await logAction(id, user.id, "mute", data.targetId, { durationMinutes: duration, reason: data.reason }, staff);
       await notify(id, data.targetId, user.id, "Silenciamento aplicado", `Você foi silenciado em “${room.name}” por ${duration} minutos.`);
       await emitRoomEvent(id, "moderation", { roomId: id, action: "mute", targetId: data.targetId });
       return NextResponse.json({ ok: true });
@@ -150,7 +170,7 @@ export async function POST(request: Request, { params }: Params) {
         [user.id, id, data.targetId]
       );
       if (!lifted[0]) return NextResponse.json({ error: "Este participante não está silenciado." }, { status: 409 });
-      await logAction(id, user.id, "unmute", data.targetId, {});
+      await logAction(id, user.id, "unmute", data.targetId, {}, staff);
       await notify(id, data.targetId, user.id, "Silenciamento removido", `Você pode voltar a falar em “${room.name}”.`);
       await emitRoomEvent(id, "moderation", { roomId: id, action: "unmute", targetId: data.targetId });
       return NextResponse.json({ ok: true });
@@ -196,11 +216,18 @@ export async function POST(request: Request, { params }: Params) {
       );
       await query("DELETE FROM room_members WHERE room_id = $1 AND user_id = $2", [id, data.targetId]);
       await query("UPDATE room_mutes SET lifted_at = now(), lifted_by = $1 WHERE room_id = $2 AND user_id = $3 AND lifted_at IS NULL", [user.id, id, data.targetId]);
-      await logAction(id, user.id, "ban", data.targetId, {
-        reason: data.reason,
-        durationHours: data.durationHours ?? null,
-        warningIds,
-      });
+      await logAction(
+        id,
+        user.id,
+        "ban",
+        data.targetId,
+        {
+          reason: data.reason,
+          durationHours: data.durationHours ?? null,
+          warningIds,
+        },
+        staff
+      );
       await notify(id, data.targetId, user.id, "Banimento aplicado", `Você foi banido de “${room.name}”. Motivo: ${cleanText(data.reason, 500)}`);
       await emitRoomEvent(id, "moderation", { roomId: id, action: "ban", targetId: data.targetId });
       return NextResponse.json({ ok: true, banId: ban?.id });
@@ -213,7 +240,7 @@ export async function POST(request: Request, { params }: Params) {
         [user.id, id, data.targetId]
       );
       if (!lifted[0]) return NextResponse.json({ error: "Este usuário não está banido." }, { status: 409 });
-      await logAction(id, user.id, "unban", data.targetId, {});
+      await logAction(id, user.id, "unban", data.targetId, {}, staff);
       await notify(id, data.targetId, user.id, "Banimento removido", `Você pode solicitar entrada novamente em “${room.name}”.`);
       await emitRoomEvent(id, "moderation", { roomId: id, action: "unban", targetId: data.targetId });
       return NextResponse.json({ ok: true });
@@ -224,7 +251,7 @@ export async function POST(request: Request, { params }: Params) {
       if ((targetMembership?.role as string | undefined) === "owner") return NextResponse.json({ error: "O proprietário já possui controle total." }, { status: 409 });
       const role = data.action === "promote" ? "admin" : "member";
       await query("UPDATE room_members SET role = $1 WHERE room_id = $2 AND user_id = $3", [role, id, data.targetId]);
-      await logAction(id, user.id, data.action, data.targetId, { role });
+      await logAction(id, user.id, data.action, data.targetId, { role }, staff);
       await notify(
         id,
         data.targetId,
@@ -242,7 +269,7 @@ export async function POST(request: Request, { params }: Params) {
       if (!isOwner) return NextResponse.json({ error: "Apenas o proprietário pode remover participantes." }, { status: 403 });
       await query("DELETE FROM room_members WHERE room_id = $1 AND user_id = $2 AND role <> 'owner'", [id, data.targetId]);
       await query("UPDATE room_mutes SET lifted_at = now(), lifted_by = $1 WHERE room_id = $2 AND user_id = $3 AND lifted_at IS NULL", [user.id, id, data.targetId]);
-      await logAction(id, user.id, "kick", data.targetId, {});
+      await logAction(id, user.id, "kick", data.targetId, {}, staff);
       await notify(id, data.targetId, user.id, "Removido da sala", `Você foi removido de “${room.name}”.`);
       await emitRoomEvent(id, "moderation", { roomId: id, action: "kick", targetId: data.targetId });
       return NextResponse.json({ ok: true });
@@ -260,6 +287,12 @@ export async function POST(request: Request, { params }: Params) {
           [id, user.id, data.targetId, JSON.stringify({ previousOwner: user.id })]
         );
       });
+      if (staff) {
+        await logRoomOversight(user.id, id, "room:transfer", {
+          targetId: data.targetId,
+          previousOwner: user.id,
+        });
+      }
       await notify(id, data.targetId, user.id, "Você agora é proprietário", `A sala “${room.name}” foi transferida para você.`);
       await emitRoomEvent(id, "moderation", { roomId: id, action: "transfer", targetId: data.targetId });
       return NextResponse.json({ ok: true });
@@ -276,7 +309,7 @@ export async function POST(request: Request, { params }: Params) {
         "UPDATE moderation_warnings SET revoked_at = now(), revoked_by = $1, revoked_reason = $2 WHERE id = $3",
         [user.id, cleanText(data.reason || "", 300) || null, data.warningId]
       );
-      await logAction(id, user.id, "revoke_warning", warning.target_id, { warningId: data.warningId, reason: data.reason });
+      await logAction(id, user.id, "revoke_warning", warning.target_id, { warningId: data.warningId, reason: data.reason }, staff);
       await notify(id, warning.target_id, user.id, "Advertência removida", `Uma advertência recebida em “${room.name}” foi removida pelo proprietário.`);
       await emitRoomEvent(id, "moderation", { roomId: id, action: "revoke_warning", targetId: warning.target_id });
       return NextResponse.json({ ok: true });
@@ -347,7 +380,8 @@ export async function GET(request: Request, { params }: Params) {
     const user = await requireApiUser();
     const { id } = await params;
     const membership = await getMembership(id, user.id);
-    if (!membership || (membership.role !== "owner" && membership.role !== "admin" && !isStaff(user.global_role))) {
+    const staff = isStaff(user.global_role);
+    if (!staff && (!membership || (membership.role !== "owner" && membership.role !== "admin"))) {
       return NextResponse.json({ error: "Apenas a administração pode visualizar este histórico." }, { status: 403 });
     }
 

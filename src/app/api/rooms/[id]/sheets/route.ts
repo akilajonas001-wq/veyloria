@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { jsonError, requireApiUser } from "@/lib/api";
+import { isStaff, jsonError, requireApiUser } from "@/lib/api";
 import { query } from "@/lib/db";
-import { requireRoomMember } from "@/lib/permissions";
+import { getMembership } from "@/lib/permissions";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -9,7 +9,10 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const user = await requireApiUser();
     const { id } = await params;
-    await requireRoomMember(id, user.id);
+    const membership = await getMembership(id, user.id);
+    if (!membership && !isStaff(user.global_role)) {
+      return NextResponse.json({ error: "Você não participa desta sala." }, { status: 403 });
+    }
 
     const sheets = await query<{
       id: string;

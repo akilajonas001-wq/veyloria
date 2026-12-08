@@ -25,8 +25,8 @@ export async function POST(request: Request) {
     if (["room-covers", "room-backgrounds"].includes(parsed.category)) {
       if (!parsed.roomId) return NextResponse.json({ error: "Sala não informada." }, { status: 400 });
       const membership = await getMembership(parsed.roomId, user.id);
-      if (membership?.role !== "owner") {
-        return NextResponse.json({ error: "Apenas o proprietário pode alterar imagens da sala." }, { status: 403 });
+      if (membership?.role !== "owner" && !isStaff(user.global_role)) {
+        return NextResponse.json({ error: "Apenas o proprietário ou a equipe pode alterar imagens da sala." }, { status: 403 });
       }
     }
 

@@ -101,6 +101,10 @@ export async function PATCH(request: Request, { params }: Params) {
 
     const status = data.action === "review" ? "in_review" : data.action === "resolve" ? "resolved" : "rejected";
 
+    if (data.deleteContent && report.target_type === "room" && !data.note?.trim()) {
+      throw new ApiError(422, "Informe o motivo da exclusão. Ele será enviado ao proprietário da sala.");
+    }
+
     if (data.deleteContent && report.target_id) {
       if (report.target_type === "room_message") {
         await query("UPDATE room_messages SET deleted_at = now(), content = '', image_url = NULL WHERE id = $1 AND deleted_at IS NULL", [report.target_id]);
@@ -110,7 +114,24 @@ export async function PATCH(request: Request, { params }: Params) {
         await query("UPDATE private_messages SET deleted_at = now(), content = '', image_url = NULL WHERE id = $1 AND deleted_at IS NULL", [report.target_id]);
       } else if (report.target_type === "room") {
         if (!isAdminRole(actor.global_role)) throw new ApiError(403, "Apenas a administração pode excluir salas.");
+        const room = await one<{ name: string; owner_id: string }>(
+          "SELECT name, owner_id FROM rooms WHERE id = $1 AND deleted_at IS NULL",
+          [report.target_id]
+        );
         await query("UPDATE rooms SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL", [report.target_id]);
+        if (room) {
+          await createNotification({
+            userId: room.owner_id,
+            actorId: actor.id,
+            type: "room_deleted",
+            title: "Sala excluída pela administração",
+            body: `A sala “${room.name}” foi excluída pela equipe da Veyloria. Motivo: ${cleanText(data.note || "", 500)}`,
+            entityType: "room",
+            entityId: report.target_id,
+            data: { roomId: report.target_id, roomName: room.name, reason: data.note ?? null },
+            force: true,
+          });
+        }
       } else if (report.target_type === "conversation") {
         if (!isAdminRole(actor.global_role)) throw new ApiError(403, "Apenas a administração pode excluir grupos.");
         await query("UPDATE conversations SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL", [report.target_id]);

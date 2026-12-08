@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ApiError, cleanText, jsonError, parseBody, requireApiUser } from "@/lib/api";
+import { ApiError, cleanText, isStaff, jsonError, parseBody, requireApiUser } from "@/lib/api";
 import { one, query } from "@/lib/db";
 import { emitRoomEvent } from "@/lib/events";
-import { isMuted, requireRoomMember } from "@/lib/permissions";
+import { getMembership, isMuted, requireRoomMember } from "@/lib/permissions";
 import { getEquippedTitlesForUsers } from "@/lib/titles-query";
 
 type Params = { params: Promise<{ id: string }> };
@@ -50,7 +50,10 @@ export async function GET(request: Request, { params }: Params) {
   try {
     const user = await requireApiUser();
     const { id } = await params;
-    await requireRoomMember(id, user.id);
+    const membership = await getMembership(id, user.id);
+    if (!membership && !isStaff(user.global_role)) {
+      throw new ApiError(403, "Você não participa desta sala.");
+    }
     const { searchParams } = new URL(request.url);
     const before = Number(searchParams.get("before") || "0");
     const limit = Math.min(60, Math.max(10, Number(searchParams.get("limit") || "40")));

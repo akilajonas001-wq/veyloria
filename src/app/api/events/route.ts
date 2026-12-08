@@ -1,4 +1,4 @@
-import { requireApiUser } from "@/lib/api";
+import { isStaff, requireApiUser } from "@/lib/api";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  const staff = isStaff(user.global_role);
   const encoder = new TextEncoder();
   let closed = false;
   const lastIdParam = new URL(request.url).searchParams.get("lastEventId");
@@ -50,9 +51,9 @@ export async function GET(request: Request) {
               WHERE e.id > $1
                 AND (
                   e.user_id = $2
-                  OR (e.room_id IS NOT NULL AND EXISTS (
+                  OR (e.room_id IS NOT NULL AND ($3::boolean OR EXISTS (
                     SELECT 1 FROM room_members rm WHERE rm.room_id = e.room_id AND rm.user_id = $2
-                  ))
+                  )))
                   OR (e.conversation_id IS NOT NULL AND EXISTS (
                     SELECT 1 FROM conversation_members cm
                      WHERE cm.conversation_id = e.conversation_id AND cm.user_id = $2 AND cm.left_at IS NULL
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
                 )
               ORDER BY e.id ASC
               LIMIT 80`,
-            [lastId, user.id]
+            [lastId, user.id, staff]
           );
 
           for (const event of events) {
