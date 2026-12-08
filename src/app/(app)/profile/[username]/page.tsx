@@ -536,7 +536,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             <CoverFrameStage cssClass={profile.cover_frame_css_class} />
 
             {/* Retrato ancorado na borda inferior esquerda: metade sobre a capa, metade sobre o cartão de identidade. */}
-            <div className="absolute -bottom-16 left-14 z-20 md:-bottom-20 md:left-12">
+            <div className="absolute -bottom-16 left-14 z-20 flex md:-bottom-20 md:left-12">
               <span
                 aria-hidden
                 className="pointer-events-none absolute inset-0 -z-10 rounded-full blur-2xl"
