@@ -11,13 +11,7 @@ import { cn } from "@/lib/utils";
  * (`cover-frame-*`): aura, partículas, ornamentos e um brilho que segue o
  * ponteiro do mouse.
  */
-export function CoverFrameStage({
-  cssClass,
-  tall = false,
-}: {
-  cssClass: string | null;
-  tall?: boolean;
-}) {
+export function CoverFrameStage({ cssClass }: { cssClass: string | null }) {
   const frameRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,10 +50,7 @@ export function CoverFrameStage({
 
   return (
     <div
-      className={cn(
-        "cover-stage-frame pointer-events-none absolute inset-x-0 top-0 z-[5] h-44 sm:h-56",
-        tall && "sm:h-64"
-      )}
+      className="cover-stage-frame pointer-events-none absolute inset-x-0 top-0 z-[5] h-44 sm:h-60"
       aria-hidden
     >
       <div ref={frameRef} className={cn("cover-frame", cssClass)}>

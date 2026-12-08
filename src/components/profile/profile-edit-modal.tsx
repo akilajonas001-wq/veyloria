@@ -130,37 +130,40 @@ export function ProfileEditModal({
       }
     >
       <div className="space-y-5">
-        <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#1a1436] to-[#091019]">
-          <div
-            className="relative h-36 w-full bg-cover"
-            style={cover ? { backgroundImage: `url(${cover})`, backgroundPosition: `center ${coverPosition}%` } : undefined}
-          >
-            {!cover && (
-              <div className="grid h-full place-items-center text-[11px] text-mist/30">
-                <span className="flex items-center gap-2"><ImagePlus size={15} /> Nenhuma capa enviada</span>
-              </div>
-            )}
-            {profile.cover_frame_css_class && (
-              <span className={cn("cover-frame", profile.cover_frame_css_class)} aria-hidden />
-            )}
-          </div>
-          <div className="absolute right-3 top-3 flex gap-2">
-            <input ref={coverInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => upload("cover", e.target.files?.[0])} />
-            {cover && (
-              <button type="button" onClick={() => setCover(null)} className="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-[#070a14]/80 text-mist backdrop-blur hover:text-rose-300" aria-label="Remover capa">
-                <X size={13} />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => coverInput.current?.click()}
-              disabled={uploading === "cover"}
-              className="flex items-center gap-1.5 rounded-full border border-white/10 bg-[#070a14]/80 px-3 py-1.5 text-[10px] text-silver backdrop-blur transition hover:bg-[#070a14]"
+        <div className="relative">
+          <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#1a1436] to-[#091019]">
+            <div
+              className="relative h-40 w-full bg-cover sm:h-44"
+              style={cover ? { backgroundImage: `url(${cover})`, backgroundPosition: `center ${coverPosition}%` } : undefined}
             >
-              {uploading === "cover" ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Capa
-            </button>
+              {!cover && (
+                <div className="grid h-full place-items-center text-[11px] text-mist/30">
+                  <span className="flex items-center gap-2"><ImagePlus size={15} /> Nenhuma capa enviada</span>
+                </div>
+              )}
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070a14]/80 via-transparent to-transparent" />
+              {profile.cover_frame_css_class && (
+                <span className={cn("cover-frame", profile.cover_frame_css_class)} aria-hidden />
+              )}
+            </div>
+            <div className="absolute right-3 top-3 flex gap-2">
+              <input ref={coverInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => upload("cover", e.target.files?.[0])} />
+              {cover && (
+                <button type="button" onClick={() => setCover(null)} className="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-[#070a14]/80 text-mist backdrop-blur hover:text-rose-300" aria-label="Remover capa">
+                  <X size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => coverInput.current?.click()}
+                disabled={uploading === "cover"}
+                className="flex items-center gap-1.5 rounded-full border border-white/10 bg-[#070a14]/80 px-3 py-1.5 text-[10px] text-silver backdrop-blur transition hover:bg-[#070a14]"
+              >
+                {uploading === "cover" ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Capa
+              </button>
+            </div>
           </div>
-          <div className="relative -mt-12 flex items-end gap-4 px-4 pb-4">
+          <div className="relative z-10 -mt-12 flex items-center gap-3 pl-14 pr-4 pb-1 sm:pl-16">
             <div
               className="relative touch-none select-none"
               onPointerDown={startDrag}
@@ -176,7 +179,7 @@ export function ProfileEditModal({
                 frameImage={profile.frame_image_url}
                 position={framing}
                 size="xl"
-                className="cursor-grab active:cursor-grabbing"
+                className="cursor-grab active:cursor-grabbing drop-shadow-[0_18px_30px_rgba(0,0,0,.7)]"
               />
               <span className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full border border-white/15 bg-[#070a14]/90 text-mist/60">
                 <Move size={12} />

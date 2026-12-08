@@ -7,6 +7,7 @@ const SIZES = {
   lg: "h-[74px] w-[74px] text-xl",
   xl: "h-28 w-28 text-3xl",
   "2xl": "h-36 w-36 text-4xl",
+  profile: "h-28 w-28 text-4xl md:h-44 md:w-44 md:text-5xl",
 };
 
 export function Avatar({

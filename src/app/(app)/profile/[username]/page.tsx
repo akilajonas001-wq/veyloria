@@ -29,9 +29,9 @@ import { CoverFrameStage } from "@/components/profile/cover-frame-stage";
 import { FrameGrants } from "@/components/profile/frame-grants";
 import { SheetManager, type SheetItem } from "@/components/profile/sheet-manager";
 import { EmptyState } from "@/components/ui/empty-state";
-import { accentTextStyle, resolveProfileAccent } from "@/lib/profile-color";
+import { accentTextStyle, hexToRgba, resolveProfileAccent } from "@/lib/profile-color";
 import { canViewFrameGroup, frameGroupOf, frameUnlockState } from "@/lib/frames";
-import { cn, formatDate, getPresenceLabel, isAdminRole, isStaffRole, timeAgo } from "@/lib/utils";
+import { formatDate, getPresenceLabel, isAdminRole, isStaffRole, timeAgo } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -512,10 +512,10 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
         </div>
       ) : (
         <>
-          <div className="cover-stage relative mb-20">
-            <div className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[#0a0e1b]">
+          <div className="cover-stage relative mb-4">
+            <div className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[#0a0e1b] shadow-[0_36px_80px_-48px_rgba(0,0,0,.95)]">
               <div
-                className={cn("relative h-44 w-full bg-cover sm:h-56", profile.frame_image_url && "sm:h-64")}
+                className="relative h-44 w-full bg-cover sm:h-60"
                 style={profile.cover_url ? { backgroundImage: `url(${profile.cover_url})`, backgroundPosition: `center ${profile.cover_position}%` } : undefined}
               >
                 {!profile.cover_url && (
@@ -524,89 +524,104 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                     <div className="absolute inset-0 bg-gradient-to-t from-[#080d18] via-transparent to-transparent" />
                   </div>
                 )}
-              </div>
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080d18] via-[#080d18]/25 to-transparent" />
-              <div className="pointer-events-none absolute inset-0 [background-image:radial-gradient(125%_130%_at_28%_100%,rgba(6,9,18,.86)_0%,rgba(6,9,18,.5)_40%,transparent_70%)]" />
-              <div className="relative z-10 flex flex-col gap-4 px-5 pb-5 lg:absolute lg:inset-x-0 lg:bottom-0 lg:flex-row lg:items-end lg:px-7">
-                <div className={cn("shrink-0", profile.frame_image_url ? "-mt-10 mx-auto lg:-mt-12 lg:mx-0 lg:ml-16" : "-mt-16 mx-auto lg:-mt-20 lg:mx-0")}>
-                  <Avatar
-                    username={profile.username}
-                    src={profile.avatar_url}
-                    frameClass={profile.frame_css_class}
-                    frameImage={profile.frame_image_url}
-                    position={profile.avatar_framing}
-                    size="2xl"
-                    className="drop-shadow-[0_20px_40px_rgba(0,0,0,.7)]"
-                  />
-                </div>
-                <div className={cn("min-w-0 flex-1 lg:min-w-[16rem]", profile.frame_image_url && "pt-16 lg:pt-0 lg:pl-20")}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1
-                      className="profile-identity-shadow font-display text-2xl font-semibold tracking-wide sm:text-3xl"
-                      style={accentTextStyle(profile.accent_color)}
-                    >
-                      {profile.rpg_name || `#${profile.username}`}
-                    </h1>
-                    {profile.global_role !== "user" && (
-                      <span className="chip !gap-1 !border-gold/20 !bg-gold/[0.06] !text-[8px] text-gold/80"><Star size={8} /> {profile.global_role === "platform_owner" ? "Fundador" : profile.global_role === "admin" ? "Administração" : "Moderação"}</span>
-                    )}
-                  </div>
-                  <p className="profile-identity-shadow mt-0.5 font-mono text-[11px] sm:text-xs" style={{ color: accent.color }}>
-                    #{profile.username}
-                  </p>
-                  {detailsVisible && profile.status_text && (
-                    <p
-                      className="profile-identity-shadow mt-1 line-clamp-2 max-w-2xl font-accent text-[12px] italic leading-snug sm:text-[13px]"
-                      style={{ color: accent.color }}
-                    >
-                      “{profile.status_text}”
-                    </p>
-                  )}
-                  <div className="profile-identity-shadow mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-mist/60">
-                    <span className="flex items-center gap-1">{profile.presence === "online" ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> : <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />} {getPresenceLabel(profile.presence)}</span>
-                    <span className="flex items-center gap-1"><CalendarDays size={10} /> Desde {formatDate(profile.created_at)}</span>
-                    <span className="flex items-center gap-1"><Heart size={10} /> {likeCount} curtida{likeCount === 1 ? "" : "s"}</span>
-                    {profile.last_seen_at && <span>Visto {timeAgo(profile.last_seen_at)}</span>}
-                  </div>
-                  {titles.length > 0 && <TitleRow titles={titles} className="mt-2" />}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 lg:max-w-[20rem] lg:flex-col lg:items-end">
-                  {isSelf ? (
-                    <>
-                      <ProfileEditButton
-                        profile={{
-                          username: profile.username,
-                          rpg_name: profile.rpg_name,
-                          status_text: profile.status_text,
-                          bio: profile.bio,
-                          avatar_url: profile.avatar_url,
-                          cover_url: profile.cover_url,
-                          avatar_framing: profile.avatar_framing,
-                          cover_position: profile.cover_position,
-                          accent_color: profile.accent_color,
-                          frame_css_class: profile.frame_css_class,
-                          frame_image_url: profile.frame_image_url,
-                          cover_frame_css_class: profile.cover_frame_css_class,
-                        }}
-                      />
-                      <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-center">
-                        <span className="block text-[9px] uppercase tracking-[0.16em] text-mist/35">Curtidas</span>
-                        <span className="font-display text-base font-semibold text-rose-200/80">{likeCount}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <ProfileLikeButton targetUserId={profile.id} liked={likedRow} count={likeCount} />
-                      <ProfileActions targetId={profile.id} targetUsername={profile.username} relation={relationship} className="lg:justify-end" />
-                    </>
-                  )}
-                </div>
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070a14] via-[#070a14]/20 to-transparent" />
+                <div className="pointer-events-none absolute inset-0 [background-image:radial-gradient(88%_140%_at_0%_112%,rgba(5,8,17,.94)_0%,rgba(5,8,17,.5)_38%,transparent_74%)]" />
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{ backgroundImage: `radial-gradient(58% 90% at 7% 104%, ${hexToRgba(accent.raw, 0.2)} 0%, transparent 72%)` }}
+                />
               </div>
             </div>
-            <CoverFrameStage cssClass={profile.cover_frame_css_class} tall={Boolean(profile.frame_image_url)} />
+
+            <CoverFrameStage cssClass={profile.cover_frame_css_class} />
+
+            {/* Retrato ancorado na borda inferior esquerda: metade sobre a capa, metade sobre o cartão de identidade. */}
+            <div className="absolute -bottom-16 left-14 z-20 md:-bottom-20 md:left-12">
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 -z-10 rounded-full blur-2xl"
+                style={{ background: `radial-gradient(circle, ${hexToRgba(accent.raw, 0.32)} 0%, transparent 70%)`, transform: "scale(1.85)" }}
+              />
+              <Avatar
+                username={profile.username}
+                src={profile.avatar_url}
+                frameClass={profile.frame_css_class}
+                frameImage={profile.frame_image_url}
+                position={profile.avatar_framing}
+                size="profile"
+                className="drop-shadow-[0_26px_48px_rgba(0,0,0,.82)]"
+              />
+            </div>
           </div>
 
-          <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="soft-panel relative z-10 mt-3 px-5 pb-5 pt-[7.25rem] md:py-5 md:pl-[20.5rem] md:pr-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <h1
+                    className="break-words font-display text-3xl font-semibold tracking-wide sm:text-4xl"
+                    style={accentTextStyle(profile.accent_color)}
+                  >
+                    {profile.rpg_name || `#${profile.username}`}
+                  </h1>
+                  {profile.global_role !== "user" && (
+                    <span className="chip !gap-1 !border-gold/20 !bg-gold/[0.06] !text-[8px] text-gold/80"><Star size={8} /> {profile.global_role === "platform_owner" ? "Fundador" : profile.global_role === "admin" ? "Administração" : "Moderação"}</span>
+                  )}
+                </div>
+                <p className="mt-1 font-mono text-[11px] sm:text-xs" style={{ color: accent.color }}>
+                  #{profile.username}
+                </p>
+                {detailsVisible && profile.status_text && (
+                  <p
+                    className="mt-2 line-clamp-2 max-w-2xl font-accent text-[12px] italic leading-snug sm:text-[13px]"
+                    style={{ color: accent.color }}
+                  >
+                    “{profile.status_text}”
+                  </p>
+                )}
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-mist/60">
+                  <span className="flex items-center gap-1">{profile.presence === "online" ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> : <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />} {getPresenceLabel(profile.presence)}</span>
+                  <span className="flex items-center gap-1"><CalendarDays size={10} /> Desde {formatDate(profile.created_at)}</span>
+                  <span className="flex items-center gap-1"><Heart size={10} /> {likeCount} curtida{likeCount === 1 ? "" : "s"}</span>
+                  {profile.last_seen_at && <span>Visto {timeAgo(profile.last_seen_at)}</span>}
+                </div>
+                {titles.length > 0 && <TitleRow titles={titles} className="mt-2.5" />}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 lg:w-60 lg:flex-col lg:items-stretch">
+                {isSelf ? (
+                  <>
+                    <ProfileEditButton
+                      profile={{
+                        username: profile.username,
+                        rpg_name: profile.rpg_name,
+                        status_text: profile.status_text,
+                        bio: profile.bio,
+                        avatar_url: profile.avatar_url,
+                        cover_url: profile.cover_url,
+                        avatar_framing: profile.avatar_framing,
+                        cover_position: profile.cover_position,
+                        accent_color: profile.accent_color,
+                        frame_css_class: profile.frame_css_class,
+                        frame_image_url: profile.frame_image_url,
+                        cover_frame_css_class: profile.cover_frame_css_class,
+                      }}
+                    />
+                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-center">
+                      <span className="block text-[9px] uppercase tracking-[0.16em] text-mist/35">Curtidas</span>
+                      <span className="font-display text-base font-semibold text-rose-200/80">{likeCount}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <ProfileLikeButton targetUserId={profile.id} liked={likedRow} count={likeCount} />
+                    <ProfileActions targetId={profile.id} targetUsername={profile.username} relation={relationship} className="w-full lg:flex-col lg:items-stretch" />
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="mb-6 mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
               { label: "Aliados", value: statsRow.friends, icon: Users },
               { label: "Salas", value: statsRow.rooms, icon: BookOpenText },
