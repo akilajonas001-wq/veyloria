@@ -15,6 +15,7 @@ import {
   Shield,
   User as UserIcon,
   Users,
+  Wand2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -257,6 +258,11 @@ export function AppShell({
                       {isStaffRole(user.global_role) && (
                         <Link href="/admin" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-gold/80 transition hover:bg-gold/[0.06] hover:text-gold">
                           <Shield size={14} /> Painel administrativo
+                        </Link>
+                      )}
+                      {user.global_role === "platform_owner" && (
+                        <Link href="/admin/molduras" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-cyan-200/80 transition hover:bg-cyan-400/[0.07] hover:text-cyan-100">
+                          <Wand2 size={14} /> Estúdio de molduras
                         </Link>
                       )}
                       <div className="my-1 h-px bg-white/[0.06]" />

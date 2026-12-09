@@ -688,6 +688,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                     coverPosition={profile.cover_position}
                     frames={inventoryFrames}
                     coverFrames={coverInventoryFrames}
+                    studio={isSelf && viewer.global_role === "platform_owner"}
                   />
                 </section>
               )}

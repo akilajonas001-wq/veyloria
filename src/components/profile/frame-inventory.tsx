@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -12,6 +13,7 @@ import {
   Lock,
   Shield,
   Sparkles,
+  Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/avatar";
@@ -60,6 +62,7 @@ export function FrameInventory({
   coverPosition,
   frames: initialFrames,
   coverFrames: initialCoverFrames,
+  studio = false,
 }: {
   username: string;
   avatarUrl: string | null;
@@ -68,6 +71,7 @@ export function FrameInventory({
   coverPosition: number;
   frames: InventoryFrame[];
   coverFrames: InventoryFrame[];
+  studio?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"profile" | "cover">("profile");
@@ -122,9 +126,19 @@ export function FrameInventory({
           <h3 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-silver/80">
             <Sparkles size={12} className="text-gold/70" /> Minhas molduras
           </h3>
-          <span className="shrink-0 text-[10px] text-mist/40">
-            {owned.length} de {currentFrames.length}
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            {studio && (
+              <Link
+                href="/admin/molduras"
+                className="flex items-center gap-1 rounded-full border border-cyan-300/20 bg-cyan-400/[0.07] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-cyan-100/80 transition hover:border-cyan-300/40 hover:text-cyan-50"
+              >
+                <Wand2 size={10} /> Estúdio
+              </Link>
+            )}
+            <span className="text-[10px] text-mist/40">
+              {owned.length} de {currentFrames.length}
+            </span>
+          </div>
         </div>
         <p className="text-[10px] leading-relaxed text-mist/40">
           As molduras se organizam pela origem. Concessões de um fundador abrem as divisões exclusivas.
