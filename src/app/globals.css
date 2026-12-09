@@ -550,6 +550,240 @@ input[type="color"]::-webkit-color-swatch {
   width: 200%;
   height: 200%;
 }
+
+/* ——— Efeitos temáticos das molduras ———
+   A camada .frame-fx fica atrás da arte (que é desenhada em 200% do avatar) e
+   desenha aura, luzes e partículas. O estúdio escolhe estilo, cor (--fx-color)
+   e intensidade (--fx-strength); no site as variáveis vêm do layout. */
+.avatar-frame .frame-fx {
+  position: absolute;
+  inset: -46%;
+  z-index: -2;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: var(--fx-strength, 1);
+  transition: opacity 300ms ease;
+}
+.avatar-frame .frame-fx::before,
+.avatar-frame .frame-fx::after {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+}
+/* Partículas (brilhos, brasas e pétalas) passam à frente da arte, mas um
+   recorte radial preserva o rosto no centro da foto. */
+.avatar-frame .frame-fx-sparks {
+  position: absolute;
+  inset: -46%;
+  z-index: 2;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: var(--fx-strength, 1);
+  mask: radial-gradient(circle, transparent 28%, #000 40%, #000 76%, transparent 92%);
+  -webkit-mask: radial-gradient(circle, transparent 28%, #000 40%, #000 76%, transparent 92%);
+}
+.avatar-frame .frame-fx-sparks::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* Brilho na própria silhueta da arte: o drop-shadow segue o alpha do PNG, então
+   a luz contorna coroas, asas e detalhes sem apagar o furo da foto. */
+.avatar-frame.frame-fx-style-aura img.avatar-frame-image,
+.avatar-frame.frame-fx-style-sparkle img.avatar-frame-image,
+.avatar-frame.frame-fx-style-embers img.avatar-frame-image,
+.avatar-frame.frame-fx-style-petals img.avatar-frame-image,
+.avatar-frame.frame-fx-style-tech img.avatar-frame-image {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 55%), transparent));
+}
+.avatar-frame.frame-fx-style-holy img.avatar-frame-image {
+  filter:
+    drop-shadow(0 0 5px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 75%), transparent))
+    drop-shadow(0 0 16px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 45%), transparent));
+}
+.avatar-frame.frame-fx-style-shadow img.avatar-frame-image {
+  filter:
+    drop-shadow(0 0 8px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 55%), transparent))
+    drop-shadow(0 0 20px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 30%), transparent));
+}
+
+/* Aura suave: halo pulsante com anel de luz. */
+.frame-fx-style-aura .frame-fx {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 30%, transparent) 0%,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 15%, transparent) 46%,
+    transparent 72%
+  );
+  filter: blur(8px);
+  animation: frameAura 5.5s ease-in-out infinite;
+}
+.frame-fx-style-aura .frame-fx::before {
+  inset: 14%;
+  border: 1px solid color-mix(in srgb, var(--fx-color, #a78bfa) 45%, transparent);
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--fx-color, #a78bfa) 30%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--fx-color, #a78bfa) 22%, transparent);
+  animation: frameAura 5.5s ease-in-out infinite reverse;
+}
+@keyframes frameAura {
+  0%, 100% { opacity: calc(var(--fx-strength, 1) * 0.5); transform: scale(0.97); }
+  50% { opacity: calc(var(--fx-strength, 1) * 1); transform: scale(1.03); }
+}
+
+/* Brilhos cintilantes: estrelas em órbita e um sopro de luz. */
+.frame-fx-style-sparkle .frame-fx-sparks::before {
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 14% 26%, #fff 0 1.2px, transparent 2.6px),
+    radial-gradient(circle at 78% 12%, var(--fx-color, #a78bfa) 0 1.8px, transparent 3.6px),
+    radial-gradient(circle at 92% 52%, #fff 0 1.2px, transparent 2.6px),
+    radial-gradient(circle at 68% 88%, var(--fx-color, #a78bfa) 0 1.6px, transparent 3.4px),
+    radial-gradient(circle at 24% 80%, #fff 0 1.4px, transparent 3px),
+    radial-gradient(circle at 6% 58%, var(--fx-color, #a78bfa) 0 1.6px, transparent 3.4px);
+  filter: drop-shadow(0 0 5px var(--fx-color, #a78bfa));
+  animation: frameTwinkle 3.6s ease-in-out infinite;
+}
+.frame-fx-style-sparkle .frame-fx::after {
+  inset: 10%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 18%, transparent),
+    transparent 68%
+  );
+  animation: frameTwinkle 5.2s ease-in-out infinite reverse;
+}
+@keyframes frameTwinkle {
+  0%, 100% { opacity: calc(var(--fx-strength, 1) * 0.35); transform: scale(0.98) rotate(0deg); }
+  50% { opacity: calc(var(--fx-strength, 1) * 1); transform: scale(1.02) rotate(3deg); }
+}
+
+/* Brasas ascendentes: partículas que sobem lentamente. */
+.frame-fx-style-embers .frame-fx {
+  background: radial-gradient(
+    circle at 50% 70%,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 22%, transparent),
+    transparent 66%
+  );
+  filter: blur(2px);
+  animation: frameAura 6.5s ease-in-out infinite;
+}
+.frame-fx-style-embers .frame-fx-sparks::before {
+  inset: -8% -4%;
+  background-image:
+    radial-gradient(circle at 20% 100%, var(--fx-color, #a78bfa) 0 1.8px, transparent 3px),
+    radial-gradient(circle at 50% 100%, #fff 0 1.2px, transparent 2.6px),
+    radial-gradient(circle at 80% 100%, var(--fx-color, #a78bfa) 0 2.2px, transparent 3.6px),
+    radial-gradient(circle at 35% 100%, var(--fx-color, #a78bfa) 0 1.4px, transparent 2.8px),
+    radial-gradient(circle at 65% 100%, var(--fx-color, #a78bfa) 0 1.6px, transparent 3px);
+  background-size: 22% 100%, 28% 100%, 25% 100%, 18% 100%, 24% 100%;
+  background-repeat: repeat-x;
+  filter: drop-shadow(0 0 4px var(--fx-color, #a78bfa));
+  animation: frameEmbers 5.5s linear infinite;
+}
+@keyframes frameEmbers {
+  0% { transform: translateY(14%); opacity: 0; }
+  15% { opacity: calc(var(--fx-strength, 1) * 0.9); }
+  70% { opacity: calc(var(--fx-strength, 1) * 0.5); }
+  100% { transform: translateY(-58%); opacity: 0; }
+}
+
+/* Pétalas ao vento: pétalas descem em deriva. */
+.frame-fx-style-petals .frame-fx-sparks::before {
+  inset: -6%;
+  background-image:
+    radial-gradient(ellipse 3px 5px at 20% 0%, var(--fx-color, #a78bfa) 0 100%, transparent 100%),
+    radial-gradient(ellipse 2px 4px at 42% 0%, #fff 0 100%, transparent 100%),
+    radial-gradient(ellipse 3px 6px at 63% 0%, var(--fx-color, #a78bfa) 0 100%, transparent 100%),
+    radial-gradient(ellipse 2px 4px at 84% 0%, var(--fx-color, #a78bfa) 0 100%, transparent 100%);
+  background-size: 20% 100%, 26% 100%, 22% 100%, 24% 100%;
+  background-repeat: repeat-x;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--fx-color, #a78bfa) 60%, transparent));
+  animation: framePetals 8s linear infinite;
+}
+@keyframes framePetals {
+  0% { transform: translateY(-10%) rotate(-4deg); opacity: 0; }
+  12% { opacity: calc(var(--fx-strength, 1) * 0.95); }
+  80% { opacity: calc(var(--fx-strength, 1) * 0.7); }
+  100% { transform: translateY(62%) rotate(7deg); opacity: 0; }
+}
+
+/* Anel tecnológico: arcos girando em volta da arte. */
+.frame-fx-style-tech .frame-fx {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 8%,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 90%, transparent) 14%,
+    transparent 22%,
+    transparent 46%,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 65%, transparent) 54%,
+    transparent 62%,
+    transparent 78%,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 85%, transparent) 86%,
+    transparent 94%
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px), #000 calc(100% - 2px), transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px), #000 calc(100% - 2px), transparent 100%);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--fx-color, #a78bfa) 70%, transparent));
+  animation: frameSpin 10s linear infinite;
+}
+.frame-fx-style-tech .frame-fx::before {
+  inset: 5%;
+  border: 1px dashed color-mix(in srgb, var(--fx-color, #a78bfa) 55%, transparent);
+  opacity: 0.55;
+  animation: frameSpin 26s linear infinite reverse;
+}
+@keyframes frameSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Raios divinos: luz em leque girando devagar. */
+.frame-fx-style-holy .frame-fx {
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      color-mix(in srgb, var(--fx-color, #a78bfa) 24%, transparent) 0deg 4deg,
+      transparent 4deg 18deg
+    ),
+    radial-gradient(circle, color-mix(in srgb, var(--fx-color, #a78bfa) 26%, transparent), transparent 70%);
+  mask: radial-gradient(circle, #000 30%, transparent 74%);
+  -webkit-mask: radial-gradient(circle, #000 30%, transparent 74%);
+  filter: blur(0.4px) drop-shadow(0 0 12px color-mix(in srgb, var(--fx-color, #a78bfa) 40%, transparent));
+  animation: frameHoly 14s linear infinite;
+}
+@keyframes frameHoly {
+  0% { transform: rotate(0deg); opacity: calc(var(--fx-strength, 1) * 0.75); }
+  50% { opacity: calc(var(--fx-strength, 1) * 1); }
+  100% { transform: rotate(360deg); opacity: calc(var(--fx-strength, 1) * 0.75); }
+}
+
+/* Sombra espectral: névoa escura que respira. */
+.frame-fx-style-shadow .frame-fx {
+  background: radial-gradient(
+    circle at 50% 55%,
+    color-mix(in srgb, var(--fx-color, #a78bfa) 28%, transparent),
+    transparent 66%
+  );
+  filter: blur(14px);
+  animation: frameShadow 7s ease-in-out infinite;
+}
+.frame-fx-style-shadow .frame-fx::before {
+  inset: 6% -2%;
+  background:
+    radial-gradient(ellipse 60% 34% at 24% 78%, color-mix(in srgb, var(--fx-color, #a78bfa) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 30% at 78% 30%, color-mix(in srgb, var(--fx-color, #a78bfa) 24%, transparent), transparent 70%);
+  filter: blur(10px);
+  animation: frameShadow 9s ease-in-out infinite reverse;
+}
+@keyframes frameShadow {
+  0%, 100% { opacity: calc(var(--fx-strength, 1) * 0.55); transform: scale(0.97); }
+  50% { opacity: calc(var(--fx-strength, 1) * 0.95); transform: scale(1.05) translateY(-1%); }
+}
+
 .frame-iniciado::before {
   background: conic-gradient(from 220deg, #5b5f72, #d7dcf0, #8b5cf6, #5b5f72);
   padding: 2px;

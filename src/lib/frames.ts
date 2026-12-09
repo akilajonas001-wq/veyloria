@@ -12,6 +12,54 @@ export const FRAME_ACCESS_LABEL: Record<FrameAccess, string> = {
   grant: "Concessão do fundador",
 };
 
+/**
+ * Efeitos temáticos que acompanham as molduras em imagem. O estúdio escolhe o
+ * estilo, a cor e a intensidade; o CSS desenha a aura/partículas ao redor da
+ * arte sem alterar o PNG oficial.
+ */
+export const FRAME_EFFECT_STYLES = [
+  "none",
+  "aura",
+  "sparkle",
+  "embers",
+  "petals",
+  "tech",
+  "holy",
+  "shadow",
+] as const;
+
+export type FrameEffectStyle = (typeof FRAME_EFFECT_STYLES)[number];
+
+export const FRAME_EFFECT_LABEL: Record<FrameEffectStyle, string> = {
+  none: "Sem efeito",
+  aura: "Aura suave",
+  sparkle: "Brilhos cintilantes",
+  embers: "Brasas ascendentes",
+  petals: "Pétalas ao vento",
+  tech: "Anel tecnológico",
+  holy: "Raios divinos",
+  shadow: "Sombra espectral",
+};
+
+export const DEFAULT_FRAME_EFFECT: { style: FrameEffectStyle; color: string; intensity: number } = {
+  style: "aura",
+  color: "#a78bfa",
+  intensity: 1,
+};
+
+export function parseFrameEffectStyle(value: unknown): FrameEffectStyle {
+  return typeof value === "string" && (FRAME_EFFECT_STYLES as readonly string[]).includes(value)
+    ? (value as FrameEffectStyle)
+    : "none";
+}
+
+/** Classes aplicadas ao avatar: o id da moldura carrega a cor e o estilo. */
+export function frameEffectCssClass(slug: string, style: FrameEffectStyle) {
+  return style === "none"
+    ? "frame-exclusive"
+    : `frame-exclusive frame-fx-${slug} frame-fx-style-${style}`;
+}
+
 export function parseFrameAccess(value: unknown): FrameAccess {
   return value === "time" || value === "staff" || value === "founder" || value === "grant" ? value : "free";
 }

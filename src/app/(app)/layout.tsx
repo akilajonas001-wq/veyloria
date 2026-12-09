@@ -1,12 +1,12 @@
 import { requireUser } from "@/lib/auth";
-import { one } from "@/lib/db";
+import { one, query } from "@/lib/db";
 import { AppShell } from "@/components/app-shell";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [counts] = await Promise.all([
+  const [counts, effects] = await Promise.all([
     one<{ notifications: string; messages: string; friend_requests: string }>(
       `SELECT
         (SELECT count(*) FROM notifications n
@@ -20,18 +20,39 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           WHERE f.addressee_id = $1 AND f.status = 'pending')::text AS friend_requests`,
       [user.id]
     ),
+    query<{ slug: string; effect_color: string | null; effect_intensity: number | string | null }>(
+      `SELECT slug, effect_color, effect_intensity
+         FROM frames
+        WHERE image_url IS NOT NULL AND effect_style IS NOT NULL AND effect_style <> 'none'`
+    ),
   ]);
 
+  // As cores dos efeitos vivem no banco e são aplicadas por classes; assim
+  // qualquer avatar do site ganha o efeito sem precisar carregar mais dados.
+  const effectCss = effects
+    .map((row) => {
+      const slug = row.slug.replace(/[^a-z0-9-]/g, "");
+      const color = /^#[0-9a-fA-F]{6}$/.test(row.effect_color ?? "") ? row.effect_color : "#a78bfa";
+      const rawIntensity = Number(row.effect_intensity);
+      const intensity = Math.min(2, Math.max(0, Number.isFinite(rawIntensity) ? rawIntensity : 1));
+      const glow = Math.round(Math.min(1, intensity / 2) * 100);
+      return `.frame-fx-${slug}{--fx-color:${color};--fx-strength:${intensity};--fx-glow:${glow}%}`;
+    })
+    .join("");
+
   return (
-    <AppShell
-      user={user}
-      counts={{
-        notifications: Number(counts?.notifications ?? 0),
-        messages: Number(counts?.messages ?? 0),
-        friendRequests: Number(counts?.friend_requests ?? 0),
-      }}
-    >
-      {children}
-    </AppShell>
+    <>
+      {effectCss ? <style dangerouslySetInnerHTML={{ __html: effectCss }} /> : null}
+      <AppShell
+        user={user}
+        counts={{
+          notifications: Number(counts?.notifications ?? 0),
+          messages: Number(counts?.messages ?? 0),
+          friendRequests: Number(counts?.friend_requests ?? 0),
+        }}
+      >
+        {children}
+      </AppShell>
+    </>
   );
 }

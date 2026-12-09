@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import { cn, initials } from "@/lib/utils";
+import type { FrameEffectStyle } from "@/lib/frames";
 
 const SIZES = {
   xs: "h-7 w-7 text-[9px]",
@@ -17,6 +19,7 @@ export function Avatar({
   frameClass,
   frameImage,
   frameTransform,
+  frameEffect,
   size = "md",
   className,
   presence,
@@ -32,6 +35,11 @@ export function Avatar({
    * usando o enquadramento padrão.
    */
   frameTransform?: { scale: number; offsetX: number; offsetY: number } | null;
+  /**
+   * Efeito temático ao vivo (usado pelo estúdio). No site o estilo e a cor vêm
+   * das classes frame-fx-* da moldura equipada.
+   */
+  frameEffect?: { style: FrameEffectStyle; color: string; intensity: number } | null;
   size?: keyof typeof SIZES;
   className?: string;
   presence?: string | null;
@@ -42,9 +50,27 @@ export function Avatar({
     : undefined;
   const dotColor =
     presence === "online" ? "bg-emerald-400" : presence === "away" ? "bg-amber-400" : presence === "invisible" ? "bg-zinc-500" : "bg-zinc-600";
+  const effectStyle = frameEffect && frameEffect.style !== "none" ? frameEffect.style : null;
+  const effectVars = effectStyle && frameEffect
+    ? ({
+        "--fx-color": frameEffect.color,
+        "--fx-strength": frameEffect.intensity,
+        "--fx-glow": `${Math.round(Math.min(1, frameEffect.intensity / 2) * 100)}%`,
+      } as CSSProperties)
+    : undefined;
 
   return (
-    <span className={cn("avatar-frame shrink-0", frameClass, className)}>
+    <span
+      className={cn(
+        "avatar-frame shrink-0",
+        frameClass,
+        effectStyle && `frame-fx-style-${effectStyle}`,
+        className
+      )}
+      style={effectVars}
+    >
+      {frameImage && <span aria-hidden="true" className="frame-fx" />}
+      {frameImage && <span aria-hidden="true" className="frame-fx-sparks" />}
       <span className={cn("relative block overflow-hidden rounded-full border border-white/15 bg-gradient-to-br from-[#1b2138] to-[#0b0e1a]", SIZES[size])}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element

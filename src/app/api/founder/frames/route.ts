@@ -4,6 +4,7 @@ import { ApiError, cleanText, jsonError, parseBody, requireApiUser } from "@/lib
 import { one } from "@/lib/db";
 import { deleteImage } from "@/lib/storage";
 import { FRAME_CATEGORIES } from "@/lib/titles";
+import { FRAME_EFFECT_STYLES, frameEffectCssClass } from "@/lib/frames";
 import { bakeFrameArt, fitFrameArt } from "@/lib/frame-art";
 
 const accessSchema = z.enum(["free", "time", "staff", "founder", "grant"]);
@@ -35,6 +36,12 @@ const schema = z.discriminatedUnion("action", [
     access: accessSchema,
     unlockDays: z.number().int().min(1).max(3650).nullable().optional(),
     sourceUrl: z.string().trim().min(1).max(500),
+    effectStyle: z.enum(FRAME_EFFECT_STYLES),
+    effectColor: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor hexadecimal como #a78bfa."),
+    effectIntensity: z.number().min(0).max(2),
     ...transformSchema,
   }),
 ]);
@@ -96,8 +103,9 @@ export async function POST(request: Request) {
       const updated = await one<{ id: string }>(
         `UPDATE frames
             SET name = $1, category = $2, description = $3, access = $4, unlock_days = $5,
-                image_url = $6, art_source_url = $7, art_scale = $8, art_offset_x = $9, art_offset_y = $10
-          WHERE id = $11
+                image_url = $6, art_source_url = $7, art_scale = $8, art_offset_x = $9, art_offset_y = $10,
+                effect_style = $11, effect_color = $12, effect_intensity = $13, css_class = $14
+          WHERE id = $15
           RETURNING id`,
         [
           cleanText(data.name, 60),
@@ -110,6 +118,10 @@ export async function POST(request: Request) {
           transform.scale,
           transform.offsetX,
           transform.offsetY,
+          data.effectStyle,
+          data.effectColor,
+          data.effectIntensity,
+          frameEffectCssClass(current.slug, data.effectStyle),
           data.id,
         ]
       );
@@ -144,19 +156,24 @@ export async function POST(request: Request) {
     const created = await one<{ id: string }>(
       `INSERT INTO frames
          (slug, name, category, description, css_class, image_url, art_source_url,
-          art_scale, art_offset_x, art_offset_y, is_builtin, is_active, access, unlock_days, kind, created_by)
-       VALUES ($1,$2,$3,$4,'frame-exclusive',$5,$6,$7,$8,$9,false,true,$10,$11,'profile',$12)
+          art_scale, art_offset_x, art_offset_y, effect_style, effect_color, effect_intensity,
+          is_builtin, is_active, access, unlock_days, kind, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,false,true,$14,$15,'profile',$16)
        RETURNING id`,
       [
         slug,
         cleanText(data.name, 60),
         data.category,
         cleanText(data.description || "", 300),
+        frameEffectCssClass(slug, data.effectStyle),
         baked.url,
         data.sourceUrl,
         transform.scale,
         transform.offsetX,
         transform.offsetY,
+        data.effectStyle,
+        data.effectColor,
+        data.effectIntensity,
         data.access,
         unlockDays,
         user.id,

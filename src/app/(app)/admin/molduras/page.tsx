@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { one, query } from "@/lib/db";
 import { FrameStudio, type StudioFrame } from "@/components/admin/frame-studio";
-import type { FrameAccess } from "@/lib/frames";
+import { parseFrameEffectStyle, type FrameAccess } from "@/lib/frames";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,9 @@ type FrameRow = {
   art_scale: number | string;
   art_offset_x: number | string;
   art_offset_y: number | string;
+  effect_style: string | null;
+  effect_color: string | null;
+  effect_intensity: number | string | null;
 };
 
 export default async function FrameStudioPage() {
@@ -31,7 +34,8 @@ export default async function FrameStudioPage() {
   const [rows, profile] = await Promise.all([
     query<FrameRow>(
       `SELECT id, slug, name, category, description, access, unlock_days,
-              image_url, art_source_url, art_scale, art_offset_x, art_offset_y
+              image_url, art_source_url, art_scale, art_offset_x, art_offset_y,
+              effect_style, effect_color, effect_intensity
          FROM frames
         WHERE kind = 'profile' AND image_url IS NOT NULL AND is_active = true
         ORDER BY name ASC`
@@ -55,6 +59,9 @@ export default async function FrameStudioPage() {
     scale: Number(row.art_scale) || 2,
     offsetX: Number(row.art_offset_x) || 0,
     offsetY: Number(row.art_offset_y) || 0,
+    effectStyle: parseFrameEffectStyle(row.effect_style),
+    effectColor: row.effect_color ?? "#a78bfa",
+    effectIntensity: Number(row.effect_intensity ?? 1),
   }));
 
   return (
