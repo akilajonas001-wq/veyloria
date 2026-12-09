@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { cn, initials } from "@/lib/utils";
-import type { FrameEffectStyle } from "@/lib/frames";
+import { frameGlowFilter, type FrameEffectStyle } from "@/lib/frames";
 
 const SIZES = {
   xs: "h-7 w-7 text-[9px]",
@@ -13,6 +13,11 @@ const SIZES = {
   editor: "h-40 w-40 text-5xl sm:h-56 sm:w-56 md:h-72 md:w-72",
 };
 
+const SMALL_SIZES = new Set<keyof typeof SIZES>(["xs", "sm"]);
+const LARGE_SIZES = new Set<keyof typeof SIZES>(["xl", "2xl", "profile", "editor"]);
+
+const glowPercent = (intensity: number) => `${Math.round(Math.min(1, intensity / 2) * 100)}%`;
+
 export function Avatar({
   username,
   src,
@@ -20,6 +25,7 @@ export function Avatar({
   frameImage,
   frameTransform,
   frameEffect,
+  frameEffect2,
   size = "md",
   className,
   presence,
@@ -40,6 +46,8 @@ export function Avatar({
    * das classes frame-fx-* da moldura equipada.
    */
   frameEffect?: { style: FrameEffectStyle; color: string; intensity: number } | null;
+  /** Segundo efeito ao vivo, combinado com o primeiro no estúdio. */
+  frameEffect2?: { style: FrameEffectStyle; color: string; intensity: number } | null;
   size?: keyof typeof SIZES;
   className?: string;
   presence?: string | null;
@@ -51,13 +59,20 @@ export function Avatar({
   const dotColor =
     presence === "online" ? "bg-emerald-400" : presence === "away" ? "bg-amber-400" : presence === "invisible" ? "bg-zinc-500" : "bg-zinc-600";
   const effectStyle = frameEffect && frameEffect.style !== "none" ? frameEffect.style : null;
-  const effectVars = effectStyle && frameEffect
-    ? ({
-        "--fx-color": frameEffect.color,
-        "--fx-strength": frameEffect.intensity,
-        "--fx-glow": `${Math.round(Math.min(1, frameEffect.intensity / 2) * 100)}%`,
-      } as CSSProperties)
-    : undefined;
+  const effectStyle2 = frameEffect2 && frameEffect2.style !== "none" ? frameEffect2.style : null;
+  const glowFilter = frameGlowFilter([frameEffect, frameEffect2]);
+  const effectVars =
+    effectStyle || effectStyle2
+      ? ({
+          "--fx-color": frameEffect?.color ?? "#a78bfa",
+          "--fx-strength": frameEffect?.intensity ?? 1,
+          "--fx-glow": glowPercent(frameEffect?.intensity ?? 1),
+          "--fx2-color": frameEffect2?.color ?? "#7dd3fc",
+          "--fx2-strength": frameEffect2?.intensity ?? 1,
+          "--fx2-glow": glowPercent(frameEffect2?.intensity ?? 1),
+          ...(glowFilter ? { "--frame-glow-filter": glowFilter } : {}),
+        } as CSSProperties)
+      : undefined;
 
   return (
     <span
@@ -65,12 +80,21 @@ export function Avatar({
         "avatar-frame shrink-0",
         frameClass,
         effectStyle && `frame-fx-style-${effectStyle}`,
+        effectStyle2 && `frame-fx2-style-${effectStyle2}`,
+        SMALL_SIZES.has(size) && "frame-fx-sm",
+        LARGE_SIZES.has(size) && "frame-fx-lg",
         className
       )}
       style={effectVars}
     >
-      {frameImage && <span aria-hidden="true" className="frame-fx" />}
-      {frameImage && <span aria-hidden="true" className="frame-fx-sparks" />}
+      {frameImage && (
+        <>
+          <span aria-hidden="true" className="frame-fx" />
+          <span aria-hidden="true" className="frame-fx-sparks" />
+          <span aria-hidden="true" className="frame-fx-b" />
+          <span aria-hidden="true" className="frame-fx-sparks-b" />
+        </>
+      )}
       <span className={cn("relative block overflow-hidden rounded-full border border-white/15 bg-gradient-to-br from-[#1b2138] to-[#0b0e1a]", SIZES[size])}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element

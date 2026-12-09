@@ -42,6 +42,14 @@ const schema = z.discriminatedUnion("action", [
       .trim()
       .regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor hexadecimal como #a78bfa."),
     effectIntensity: z.number().min(0).max(2),
+    effect2Style: z.enum(FRAME_EFFECT_STYLES).optional().default("none"),
+    effect2Color: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor hexadecimal como #a78bfa.")
+      .optional()
+      .default("#7dd3fc"),
+    effect2Intensity: z.number().min(0).max(2).optional().default(1),
     ...transformSchema,
   }),
 ]);
@@ -104,8 +112,10 @@ export async function POST(request: Request) {
         `UPDATE frames
             SET name = $1, category = $2, description = $3, access = $4, unlock_days = $5,
                 image_url = $6, art_source_url = $7, art_scale = $8, art_offset_x = $9, art_offset_y = $10,
-                effect_style = $11, effect_color = $12, effect_intensity = $13, css_class = $14
-          WHERE id = $15
+                effect_style = $11, effect_color = $12, effect_intensity = $13,
+                effect2_style = $14, effect2_color = $15, effect2_intensity = $16,
+                css_class = $17
+          WHERE id = $18
           RETURNING id`,
         [
           cleanText(data.name, 60),
@@ -121,7 +131,10 @@ export async function POST(request: Request) {
           data.effectStyle,
           data.effectColor,
           data.effectIntensity,
-          frameEffectCssClass(current.slug, data.effectStyle),
+          data.effect2Style,
+          data.effect2Color,
+          data.effect2Intensity,
+          frameEffectCssClass(current.slug, data.effectStyle, data.effect2Style),
           data.id,
         ]
       );
@@ -156,16 +169,18 @@ export async function POST(request: Request) {
     const created = await one<{ id: string }>(
       `INSERT INTO frames
          (slug, name, category, description, css_class, image_url, art_source_url,
-          art_scale, art_offset_x, art_offset_y, effect_style, effect_color, effect_intensity,
+          art_scale, art_offset_x, art_offset_y,
+          effect_style, effect_color, effect_intensity,
+          effect2_style, effect2_color, effect2_intensity,
           is_builtin, is_active, access, unlock_days, kind, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,false,true,$14,$15,'profile',$16)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,false,true,$17,$18,'profile',$19)
        RETURNING id`,
       [
         slug,
         cleanText(data.name, 60),
         data.category,
         cleanText(data.description || "", 300),
-        frameEffectCssClass(slug, data.effectStyle),
+        frameEffectCssClass(slug, data.effectStyle, data.effect2Style),
         baked.url,
         data.sourceUrl,
         transform.scale,
@@ -174,6 +189,9 @@ export async function POST(request: Request) {
         data.effectStyle,
         data.effectColor,
         data.effectIntensity,
+        data.effect2Style,
+        data.effect2Color,
+        data.effect2Intensity,
         data.access,
         unlockDays,
         user.id,

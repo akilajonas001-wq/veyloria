@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { uploadImage, apiFetch } from "@/lib/client";
 import {
   DEFAULT_FRAME_EFFECT,
+  DEFAULT_FRAME_EFFECT2,
   FRAME_ACCESS_LABEL,
   FRAME_EFFECT_LABEL,
   FRAME_EFFECT_STYLES,
@@ -51,6 +52,9 @@ export type StudioFrame = {
   effectStyle: FrameEffectStyle;
   effectColor: string;
   effectIntensity: number;
+  effect2Style: FrameEffectStyle;
+  effect2Color: string;
+  effect2Intensity: number;
 };
 
 type Draft = {
@@ -69,6 +73,9 @@ type Draft = {
   effectStyle: FrameEffectStyle;
   effectColor: string;
   effectIntensity: number;
+  effect2Style: FrameEffectStyle;
+  effect2Color: string;
+  effect2Intensity: number;
 };
 
 const ACCESS_OPTIONS: FrameAccess[] = ["free", "time", "staff", "founder", "grant"];
@@ -87,16 +94,17 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
-function frameEffectOf(source: {
-  effectStyle: FrameEffectStyle;
-  effectColor: string;
-  effectIntensity: number;
-}) {
-  if (source.effectStyle === "none") return null;
+function frameEffectOf(
+  style: FrameEffectStyle,
+  color: string,
+  intensity: number,
+  fallback = "#a78bfa"
+) {
+  if (style === "none") return null;
   return {
-    style: source.effectStyle,
-    color: HEX_COLOR.test(source.effectColor) ? source.effectColor : "#a78bfa",
-    intensity: clamp(source.effectIntensity, 0, 2),
+    style,
+    color: HEX_COLOR.test(color) ? color : fallback,
+    intensity: clamp(intensity, 0, 2),
   };
 }
 
@@ -127,6 +135,9 @@ function toDraft(frame: StudioFrame): Draft {
     effectStyle: frame.effectStyle,
     effectColor: frame.effectColor,
     effectIntensity: frame.effectIntensity,
+    effect2Style: frame.effect2Style,
+    effect2Color: frame.effect2Color,
+    effect2Intensity: frame.effect2Intensity,
   };
 }
 
@@ -145,6 +156,9 @@ function fingerprint(draft: Draft) {
     effectStyle: draft.effectStyle,
     effectColor: draft.effectColor.toLowerCase(),
     effectIntensity: Number(draft.effectIntensity.toFixed(2)),
+    effect2Style: draft.effect2Style,
+    effect2Color: draft.effect2Color.toLowerCase(),
+    effect2Intensity: Number(draft.effect2Intensity.toFixed(2)),
   });
 }
 
@@ -162,7 +176,82 @@ const EMPTY_DRAFT: Draft = {
   effectStyle: DEFAULT_FRAME_EFFECT.style,
   effectColor: DEFAULT_FRAME_EFFECT.color,
   effectIntensity: DEFAULT_FRAME_EFFECT.intensity,
+  effect2Style: DEFAULT_FRAME_EFFECT2.style,
+  effect2Color: DEFAULT_FRAME_EFFECT2.color,
+  effect2Intensity: DEFAULT_FRAME_EFFECT2.intensity,
 };
+
+function EffectControls({
+  label,
+  style,
+  color,
+  intensity,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  style: FrameEffectStyle;
+  color: string;
+  intensity: number;
+  fallback: string;
+  onChange: (patch: { style?: FrameEffectStyle; color?: string; intensity?: number }) => void;
+}) {
+  return (
+    <div className="rounded-lg border border-white/[0.06] bg-black/15 p-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-mist/45">{label}</span>
+        <span className={cn("text-[10px]", style === "none" ? "text-mist/30" : "text-gold/80")}>
+          {FRAME_EFFECT_LABEL[style]}
+        </span>
+      </div>
+      <div className="mt-2">
+        <select
+          value={style}
+          onChange={(event) => onChange({ style: event.target.value as FrameEffectStyle })}
+          className="field w-full !py-2 !text-[12px]"
+          aria-label={`Estilo do ${label.toLowerCase()}`}
+        >
+          {FRAME_EFFECT_STYLES.map((option) => (
+            <option key={option} value={option}>{FRAME_EFFECT_LABEL[option]}</option>
+          ))}
+        </select>
+      </div>
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <input
+          type="color"
+          value={HEX_COLOR.test(color) ? color : fallback}
+          onChange={(event) => onChange({ color: event.target.value })}
+          className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-transparent p-0"
+          aria-label={`Cor do ${label.toLowerCase()}`}
+        />
+        <input
+          value={color}
+          onChange={(event) => {
+            const value = event.target.value.trim();
+            if (/^#[0-9a-fA-F]{0,6}$/.test(value)) onChange({ color: value });
+          }}
+          maxLength={7}
+          spellCheck={false}
+          className="field min-w-0 flex-1 !px-2 !py-2 !text-[11px] uppercase tracking-tight"
+          aria-label={`Cor hexadecimal do ${label.toLowerCase()}`}
+        />
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          type="range"
+          min={0}
+          max={2}
+          step={0.1}
+          value={intensity}
+          onChange={(event) => onChange({ intensity: Number(event.target.value) })}
+          className="min-w-0 flex-1 accent-gold"
+          aria-label={`Intensidade do ${label.toLowerCase()}`}
+        />
+        <span className="w-8 text-right text-[10px] text-mist/35">{intensity.toFixed(1)}x</span>
+      </div>
+    </div>
+  );
+}
 
 export function FrameStudio({
   initialFrames,
@@ -187,7 +276,13 @@ export function FrameStudio({
   const dragRef = useRef<{ startX: number; startY: number; offsetX: number; offsetY: number; size: number } | null>(null);
 
   const previewFrame = draft.sourceUrl ?? draft.previewUrl;
-  const previewEffect = frameEffectOf(draft);
+  const previewEffect = frameEffectOf(draft.effectStyle, draft.effectColor, draft.effectIntensity);
+  const previewEffect2 = frameEffectOf(
+    draft.effect2Style,
+    draft.effect2Color,
+    draft.effect2Intensity,
+    "#7dd3fc"
+  );
   const dirty = fingerprint(draft) !== savedPrint;
 
   const filtered = useMemo(() => {
@@ -358,8 +453,8 @@ export function FrameStudio({
       toast.error("O identificador precisa ter 3 a 50 caracteres (letras minúsculas, números e hífen).");
       return;
     }
-    if (!HEX_COLOR.test(draft.effectColor)) {
-      toast.error("Escolha uma cor válida para o efeito (formato #rrggbb).");
+    if (!HEX_COLOR.test(draft.effectColor) || !HEX_COLOR.test(draft.effect2Color)) {
+      toast.error("Escolha uma cor válida para os efeitos (formato #rrggbb).");
       return;
     }
     setSaving(true);
@@ -382,6 +477,9 @@ export function FrameStudio({
           effectStyle: draft.effectStyle,
           effectColor: draft.effectColor,
           effectIntensity: draft.effectIntensity,
+          effect2Style: draft.effect2Style,
+          effect2Color: draft.effect2Color,
+          effect2Intensity: draft.effect2Intensity,
         }),
       });
 
@@ -406,6 +504,9 @@ export function FrameStudio({
         effectStyle: nextDraft.effectStyle,
         effectColor: nextDraft.effectColor,
         effectIntensity: nextDraft.effectIntensity,
+        effect2Style: nextDraft.effect2Style,
+        effect2Color: nextDraft.effect2Color,
+        effect2Intensity: nextDraft.effect2Intensity,
       };
       setFrames((current) => {
         const exists = current.some((item) => item.id === record.id);
@@ -491,7 +592,13 @@ export function FrameStudio({
                     src={founder.avatarUrl}
                     frameClass="frame-exclusive"
                     frameImage={frame.imageUrl}
-                    frameEffect={frameEffectOf(frame)}
+                    frameEffect={frameEffectOf(frame.effectStyle, frame.effectColor, frame.effectIntensity)}
+                    frameEffect2={frameEffectOf(
+                      frame.effect2Style,
+                      frame.effect2Color,
+                      frame.effect2Intensity,
+                      "#7dd3fc"
+                    )}
                     position={founder.framing}
                     size="sm"
                   />
@@ -578,6 +685,7 @@ export function FrameStudio({
                     frameImage={previewFrame}
                     frameTransform={{ scale: draft.scale, offsetX: draft.offsetX, offsetY: draft.offsetY }}
                     frameEffect={previewEffect}
+                    frameEffect2={previewEffect2}
                     position={founder.framing}
                     size="editor"
                     className="drop-shadow-[0_30px_60px_rgba(0,0,0,.85)]"
@@ -703,6 +811,7 @@ export function FrameStudio({
                       frameImage={previewFrame}
                       frameTransform={{ scale: draft.scale, offsetX: draft.offsetX, offsetY: draft.offsetY }}
                       frameEffect={previewEffect}
+                      frameEffect2={previewEffect2}
                       position={founder.framing}
                       size={size}
                     />
@@ -820,59 +929,46 @@ export function FrameStudio({
 
             <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="field-label !mb-0">Efeito da moldura</span>
-                <span className="text-[10px] text-mist/35">{FRAME_EFFECT_LABEL[draft.effectStyle]}</span>
+                <span className="field-label !mb-0">Efeitos da moldura</span>
+                <span className="max-w-[55%] truncate text-right text-[10px] text-mist/35">
+                  {[draft.effectStyle, draft.effect2Style]
+                    .filter((style) => style !== "none")
+                    .map((style) => FRAME_EFFECT_LABEL[style])
+                    .join(" + ") || "Sem efeito"}
+                </span>
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-2.5">
-                <select
-                  value={draft.effectStyle}
-                  onChange={(event) => update({ effectStyle: event.target.value as FrameEffectStyle })}
-                  className="field !py-2.5 !text-sm"
-                  aria-label="Estilo do efeito"
-                >
-                  {FRAME_EFFECT_STYLES.map((style) => (
-                    <option key={style} value={style}>{FRAME_EFFECT_LABEL[style]}</option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={HEX_COLOR.test(draft.effectColor) ? draft.effectColor : "#a78bfa"}
-                    onChange={(event) => update({ effectColor: event.target.value })}
-                    className="h-10 w-11 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-transparent p-0"
-                    aria-label="Cor do efeito"
-                  />
-                  <input
-                    value={draft.effectColor}
-                    onChange={(event) => {
-                      const value = event.target.value.trim();
-                      if (/^#[0-9a-fA-F]{0,6}$/.test(value)) update({ effectColor: value });
-                    }}
-                    maxLength={7}
-                    spellCheck={false}
-                    className="field min-w-0 !px-2 !py-2.5 !text-[11px] uppercase tracking-tight"
-                    aria-label="Cor hexadecimal do efeito"
-                  />
-                </div>
-              </div>
-              <div className="mt-3">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="field-label !mb-0">Intensidade</span>
-                  <span className="text-[10px] text-mist/35">{draft.effectIntensity.toFixed(1)}x</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={2}
-                  step={0.1}
-                  value={draft.effectIntensity}
-                  onChange={(event) => update({ effectIntensity: Number(event.target.value) })}
-                  className="w-full accent-gold"
-                  aria-label="Intensidade do efeito"
+              <div className="mt-2 space-y-2">
+                <EffectControls
+                  label="Efeito 1"
+                  style={draft.effectStyle}
+                  color={draft.effectColor}
+                  intensity={draft.effectIntensity}
+                  fallback="#a78bfa"
+                  onChange={(patch) =>
+                    update({
+                      ...(patch.style !== undefined ? { effectStyle: patch.style } : {}),
+                      ...(patch.color !== undefined ? { effectColor: patch.color } : {}),
+                      ...(patch.intensity !== undefined ? { effectIntensity: patch.intensity } : {}),
+                    })
+                  }
+                />
+                <EffectControls
+                  label="Efeito 2"
+                  style={draft.effect2Style}
+                  color={draft.effect2Color}
+                  intensity={draft.effect2Intensity}
+                  fallback="#7dd3fc"
+                  onChange={(patch) =>
+                    update({
+                      ...(patch.style !== undefined ? { effect2Style: patch.style } : {}),
+                      ...(patch.color !== undefined ? { effect2Color: patch.color } : {}),
+                      ...(patch.intensity !== undefined ? { effect2Intensity: patch.intensity } : {}),
+                    })
+                  }
                 />
               </div>
               <p className="mt-2 text-[10px] leading-relaxed text-mist/35">
-                A aura e as luzes acompanham a moldura em todos os tamanhos. Use 0 para apagar o efeito.
+                Combine dois efeitos na mesma moldura. Use 0 para apagar um deles.
               </p>
             </div>
 

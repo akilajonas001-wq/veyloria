@@ -23,6 +23,12 @@ export const FRAME_EFFECT_STYLES = [
   "sparkle",
   "embers",
   "petals",
+  "feathers",
+  "rain",
+  "vapor",
+  "clouds",
+  "snow",
+  "fireflies",
   "tech",
   "holy",
   "shadow",
@@ -36,6 +42,12 @@ export const FRAME_EFFECT_LABEL: Record<FrameEffectStyle, string> = {
   sparkle: "Brilhos cintilantes",
   embers: "Brasas ascendentes",
   petals: "Pétalas ao vento",
+  feathers: "Penas caindo",
+  rain: "Chuva fina",
+  vapor: "Vapor etéreo",
+  clouds: "Nuvens flutuantes",
+  snow: "Neve caindo",
+  fireflies: "Vaga-lumes",
   tech: "Anel tecnológico",
   holy: "Raios divinos",
   shadow: "Sombra espectral",
@@ -47,17 +59,70 @@ export const DEFAULT_FRAME_EFFECT: { style: FrameEffectStyle; color: string; int
   intensity: 1,
 };
 
+export const DEFAULT_FRAME_EFFECT2: { style: FrameEffectStyle; color: string; intensity: number } = {
+  style: "none",
+  color: "#7dd3fc",
+  intensity: 1,
+};
+
+export type FrameEffect = {
+  style: FrameEffectStyle;
+  color: string;
+  intensity: number;
+};
+
 export function parseFrameEffectStyle(value: unknown): FrameEffectStyle {
   return typeof value === "string" && (FRAME_EFFECT_STYLES as readonly string[]).includes(value)
     ? (value as FrameEffectStyle)
     : "none";
 }
 
-/** Classes aplicadas ao avatar: o id da moldura carrega a cor e o estilo. */
-export function frameEffectCssClass(slug: string, style: FrameEffectStyle) {
-  return style === "none"
-    ? "frame-exclusive"
-    : `frame-exclusive frame-fx-${slug} frame-fx-style-${style}`;
+/** Classes aplicadas ao avatar: o id da moldura carrega as cores e os estilos. */
+export function frameEffectCssClass(
+  slug: string,
+  style: FrameEffectStyle,
+  second?: FrameEffectStyle | null
+) {
+  const classes = ["frame-exclusive", `frame-fx-${slug}`];
+  if (style !== "none") classes.push(`frame-fx-style-${style}`);
+  if (second && second !== "none") classes.push(`frame-fx2-style-${second}`);
+  return classes.join(" ");
+}
+
+function hexToRgb(hex: string) {
+  const value = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) return null;
+  return [
+    Number.parseInt(value.slice(0, 2), 16),
+    Number.parseInt(value.slice(2, 4), 16),
+    Number.parseInt(value.slice(4, 6), 16),
+  ] as const;
+}
+
+/**
+ * Monta o brilho que contorna a silhueta da arte. Fica em uma variável CSS
+ * porque o filtro precisa combinar as cores dos dois efeitos sem que um
+ * sobrescreva o outro. O tamanho usa --u, que acompanha o tamanho do avatar.
+ */
+export function frameGlowFilter(effects: Array<FrameEffect | null | undefined>) {
+  const parts: string[] = [];
+  for (const effect of effects) {
+    if (!effect || effect.style === "none" || effect.intensity <= 0) continue;
+    const rgb = hexToRgb(effect.color);
+    if (!rgb) continue;
+    const strength = Math.min(1, effect.intensity / 2);
+    const alpha = strength * 0.55;
+    const blur = 5 + effect.intensity * 3;
+    parts.push(
+      `drop-shadow(0 0 calc(${blur.toFixed(1)} * var(--u, 1px)) rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(2)}))`
+    );
+    if (effect.style === "holy" || effect.style === "shadow" || effect.style === "clouds") {
+      parts.push(
+        `drop-shadow(0 0 calc(${(blur * 2.4).toFixed(1)} * var(--u, 1px)) rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${(alpha * 0.5).toFixed(2)}))`
+      );
+    }
+  }
+  return parts.join(" ");
 }
 
 export function parseFrameAccess(value: unknown): FrameAccess {

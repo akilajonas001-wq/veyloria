@@ -25,6 +25,9 @@ type FrameRow = {
   effect_style: string | null;
   effect_color: string | null;
   effect_intensity: number | string | null;
+  effect2_style: string | null;
+  effect2_color: string | null;
+  effect2_intensity: number | string | null;
 };
 
 export default async function FrameStudioPage() {
@@ -35,7 +38,8 @@ export default async function FrameStudioPage() {
     query<FrameRow>(
       `SELECT id, slug, name, category, description, access, unlock_days,
               image_url, art_source_url, art_scale, art_offset_x, art_offset_y,
-              effect_style, effect_color, effect_intensity
+              effect_style, effect_color, effect_intensity,
+              effect2_style, effect2_color, effect2_intensity
          FROM frames
         WHERE kind = 'profile' AND image_url IS NOT NULL AND is_active = true
         ORDER BY name ASC`
@@ -62,6 +66,9 @@ export default async function FrameStudioPage() {
     effectStyle: parseFrameEffectStyle(row.effect_style),
     effectColor: row.effect_color ?? "#a78bfa",
     effectIntensity: Number(row.effect_intensity ?? 1),
+    effect2Style: parseFrameEffectStyle(row.effect2_style),
+    effect2Color: row.effect2_color ?? "#7dd3fc",
+    effect2Intensity: Number(row.effect2_intensity ?? 1),
   }));
 
   return (

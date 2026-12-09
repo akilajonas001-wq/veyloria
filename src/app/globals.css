@@ -552,38 +552,63 @@ input[type="color"]::-webkit-color-swatch {
 }
 
 /* ——— Efeitos temáticos das molduras ———
-   A camada .frame-fx fica atrás da arte (que é desenhada em 200% do avatar) e
-   desenha aura, luzes e partículas. O estúdio escolhe estilo, cor (--fx-color)
-   e intensidade (--fx-strength); no site as variáveis vêm do layout. */
-.avatar-frame .frame-fx {
+   Cada moldura pode ter dois efeitos independentes. As camadas .frame-fx e
+   .frame-fx-sparks desenham o primeiro; .frame-fx-b e .frame-fx-sparks-b
+   desenham o segundo. A arte fica no meio: as camadas de fundo criam aura e
+   névoa, as de frente criam partículas. O estúdio escolhe estilo, cor e
+   intensidade; no site as variáveis vêm do layout. */
+.avatar-frame {
+  --u: 1px;
+}
+.avatar-frame.frame-fx-sm {
+  --u: 0.7px;
+}
+.avatar-frame.frame-fx-lg {
+  --u: 1.5px;
+}
+
+.avatar-frame .frame-fx,
+.avatar-frame .frame-fx-b {
   position: absolute;
   inset: -46%;
   z-index: -2;
   border-radius: 999px;
   pointer-events: none;
-  opacity: var(--fx-strength, 1);
+  opacity: var(--s, 1);
   transition: opacity 300ms ease;
 }
-.avatar-frame .frame-fx::before,
-.avatar-frame .frame-fx::after {
-  content: "";
-  position: absolute;
-  border-radius: 999px;
-  pointer-events: none;
-}
-/* Partículas (brilhos, brasas e pétalas) passam à frente da arte, mas um
-   recorte radial preserva o rosto no centro da foto. */
-.avatar-frame .frame-fx-sparks {
+.avatar-frame .frame-fx-sparks,
+.avatar-frame .frame-fx-sparks-b {
   position: absolute;
   inset: -46%;
   z-index: 2;
   border-radius: 999px;
   pointer-events: none;
-  opacity: var(--fx-strength, 1);
-  mask: radial-gradient(circle, transparent 28%, #000 40%, #000 76%, transparent 92%);
-  -webkit-mask: radial-gradient(circle, transparent 28%, #000 40%, #000 76%, transparent 92%);
+  opacity: var(--s, 1);
+  transition: opacity 300ms ease;
+  mask: radial-gradient(circle, transparent 27%, #000 39%, #000 78%, transparent 94%);
+  -webkit-mask: radial-gradient(circle, transparent 27%, #000 39%, #000 78%, transparent 94%);
 }
-.avatar-frame .frame-fx-sparks::before {
+.avatar-frame .frame-fx,
+.avatar-frame .frame-fx-sparks {
+  --c: var(--fx-color, #a78bfa);
+  --s: var(--fx-strength, 1);
+  --g: var(--fx-glow, 50%);
+}
+.avatar-frame .frame-fx-b,
+.avatar-frame .frame-fx-sparks-b {
+  --c: var(--fx2-color, #7dd3fc);
+  --s: var(--fx2-strength, 1);
+  --g: var(--fx2-glow, 50%);
+}
+.avatar-frame .frame-fx::before,
+.avatar-frame .frame-fx::after,
+.avatar-frame .frame-fx-b::before,
+.avatar-frame .frame-fx-b::after,
+.avatar-frame .frame-fx-sparks::before,
+.avatar-frame .frame-fx-sparks::after,
+.avatar-frame .frame-fx-sparks-b::before,
+.avatar-frame .frame-fx-sparks-b::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -591,197 +616,598 @@ input[type="color"]::-webkit-color-swatch {
   pointer-events: none;
 }
 
-/* Brilho na própria silhueta da arte: o drop-shadow segue o alpha do PNG, então
-   a luz contorna coroas, asas e detalhes sem apagar o furo da foto. */
-.avatar-frame.frame-fx-style-aura img.avatar-frame-image,
-.avatar-frame.frame-fx-style-sparkle img.avatar-frame-image,
-.avatar-frame.frame-fx-style-embers img.avatar-frame-image,
-.avatar-frame.frame-fx-style-petals img.avatar-frame-image,
-.avatar-frame.frame-fx-style-tech img.avatar-frame-image {
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 55%), transparent));
-}
-.avatar-frame.frame-fx-style-holy img.avatar-frame-image {
-  filter:
-    drop-shadow(0 0 5px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 75%), transparent))
-    drop-shadow(0 0 16px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 45%), transparent));
-}
-.avatar-frame.frame-fx-style-shadow img.avatar-frame-image {
-  filter:
-    drop-shadow(0 0 8px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 55%), transparent))
-    drop-shadow(0 0 20px color-mix(in srgb, var(--fx-color, #a78bfa) var(--fx-glow, 30%), transparent));
+/* O brilho que contorna a silhueta combina as cores dos dois efeitos. O filtro
+   é montado no layout/estúdio para que um efeito não apague o outro. */
+.avatar-frame img.avatar-frame-image {
+  filter: var(--frame-glow-filter, none);
 }
 
 /* Aura suave: halo pulsante com anel de luz. */
-.frame-fx-style-aura .frame-fx {
+:is(.frame-fx-style-aura .frame-fx, .frame-fx2-style-aura .frame-fx-b) {
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 30%, transparent) 0%,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 15%, transparent) 46%,
-    transparent 72%
+    color-mix(in srgb, var(--c) 34%, transparent) 0%,
+    color-mix(in srgb, var(--c) 16%, transparent) 46%,
+    transparent 74%
   );
-  filter: blur(8px);
+  filter: blur(calc(8 * var(--u)));
   animation: frameAura 5.5s ease-in-out infinite;
 }
-.frame-fx-style-aura .frame-fx::before {
-  inset: 14%;
-  border: 1px solid color-mix(in srgb, var(--fx-color, #a78bfa) 45%, transparent);
+:is(.frame-fx-style-aura .frame-fx, .frame-fx2-style-aura .frame-fx-b)::before {
+  inset: 13%;
+  border: calc(1 * var(--u)) solid color-mix(in srgb, var(--c) 45%, transparent);
   box-shadow:
-    0 0 18px color-mix(in srgb, var(--fx-color, #a78bfa) 30%, transparent),
-    inset 0 0 18px color-mix(in srgb, var(--fx-color, #a78bfa) 22%, transparent);
+    0 0 calc(18 * var(--u)) color-mix(in srgb, var(--c) 30%, transparent),
+    inset 0 0 calc(18 * var(--u)) color-mix(in srgb, var(--c) 22%, transparent);
   animation: frameAura 5.5s ease-in-out infinite reverse;
 }
 @keyframes frameAura {
-  0%, 100% { opacity: calc(var(--fx-strength, 1) * 0.5); transform: scale(0.97); }
-  50% { opacity: calc(var(--fx-strength, 1) * 1); transform: scale(1.03); }
+  0%, 100% { opacity: calc(var(--s, 1) * 0.5); transform: scale(0.97); }
+  50% { opacity: calc(var(--s, 1) * 1); transform: scale(1.03); }
 }
 
 /* Brilhos cintilantes: estrelas em órbita e um sopro de luz. */
-.frame-fx-style-sparkle .frame-fx-sparks::before {
-  inset: 0;
-  background-image:
-    radial-gradient(circle at 14% 26%, #fff 0 1.2px, transparent 2.6px),
-    radial-gradient(circle at 78% 12%, var(--fx-color, #a78bfa) 0 1.8px, transparent 3.6px),
-    radial-gradient(circle at 92% 52%, #fff 0 1.2px, transparent 2.6px),
-    radial-gradient(circle at 68% 88%, var(--fx-color, #a78bfa) 0 1.6px, transparent 3.4px),
-    radial-gradient(circle at 24% 80%, #fff 0 1.4px, transparent 3px),
-    radial-gradient(circle at 6% 58%, var(--fx-color, #a78bfa) 0 1.6px, transparent 3.4px);
-  filter: drop-shadow(0 0 5px var(--fx-color, #a78bfa));
-  animation: frameTwinkle 3.6s ease-in-out infinite;
-}
-.frame-fx-style-sparkle .frame-fx::after {
-  inset: 10%;
+:is(.frame-fx-style-sparkle .frame-fx, .frame-fx2-style-sparkle .frame-fx-b)::after {
+  inset: 8%;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 18%, transparent),
+    color-mix(in srgb, var(--c) 20%, transparent),
     transparent 68%
   );
   animation: frameTwinkle 5.2s ease-in-out infinite reverse;
 }
+:is(.frame-fx-style-sparkle .frame-fx-sparks, .frame-fx2-style-sparkle .frame-fx-sparks-b)::before {
+  background-image:
+    radial-gradient(circle at 14% 26%, #fff 0 calc(1.4 * var(--u)), transparent calc(2.8 * var(--u))),
+    radial-gradient(circle at 78% 12%, var(--c) 0 calc(2 * var(--u)), transparent calc(3.8 * var(--u))),
+    radial-gradient(circle at 92% 52%, #fff 0 calc(1.4 * var(--u)), transparent calc(2.8 * var(--u))),
+    radial-gradient(circle at 68% 88%, var(--c) 0 calc(1.8 * var(--u)), transparent calc(3.4 * var(--u))),
+    radial-gradient(circle at 24% 80%, #fff 0 calc(1.6 * var(--u)), transparent calc(3.2 * var(--u))),
+    radial-gradient(circle at 6% 58%, var(--c) 0 calc(1.8 * var(--u)), transparent calc(3.4 * var(--u)));
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 calc(5 * var(--u)) var(--c));
+  animation: frameTwinkle 4s ease-in-out infinite;
+}
+:is(.frame-fx-style-sparkle .frame-fx-sparks, .frame-fx2-style-sparkle .frame-fx-sparks-b)::after {
+  inset: 5%;
+  background-image:
+    radial-gradient(circle at 30% 18%, var(--c) 0 calc(1.2 * var(--u)), transparent calc(2.4 * var(--u))),
+    radial-gradient(circle at 72% 30%, #fff 0 calc(1.6 * var(--u)), transparent calc(3.2 * var(--u))),
+    radial-gradient(circle at 40% 62%, var(--c) 0 calc(1.4 * var(--u)), transparent calc(2.8 * var(--u))),
+    radial-gradient(circle at 86% 74%, #fff 0 calc(1.2 * var(--u)), transparent calc(2.4 * var(--u))),
+    radial-gradient(circle at 18% 88%, var(--c) 0 calc(1.6 * var(--u)), transparent calc(3.2 * var(--u)));
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 calc(4 * var(--u)) var(--c));
+  animation: frameTwinkle 6s ease-in-out infinite reverse;
+}
 @keyframes frameTwinkle {
-  0%, 100% { opacity: calc(var(--fx-strength, 1) * 0.35); transform: scale(0.98) rotate(0deg); }
-  50% { opacity: calc(var(--fx-strength, 1) * 1); transform: scale(1.02) rotate(3deg); }
+  0%, 100% { opacity: calc(var(--s, 1) * 0.35); transform: scale(0.98) rotate(0deg); }
+  50% { opacity: calc(var(--s, 1) * 1); transform: scale(1.02) rotate(3deg); }
 }
 
 /* Brasas ascendentes: partículas que sobem lentamente. */
-.frame-fx-style-embers .frame-fx {
-  background: radial-gradient(
-    circle at 50% 70%,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 22%, transparent),
-    transparent 66%
-  );
-  filter: blur(2px);
+:is(.frame-fx-style-embers .frame-fx, .frame-fx2-style-embers .frame-fx-b) {
+  background:
+    radial-gradient(circle at 50% 86%, color-mix(in srgb, var(--c) 34%, transparent), transparent 64%),
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c) 10%, transparent), transparent 72%);
+  filter: blur(calc(3 * var(--u)));
   animation: frameAura 6.5s ease-in-out infinite;
 }
-.frame-fx-style-embers .frame-fx-sparks::before {
-  inset: -8% -4%;
-  background-image:
-    radial-gradient(circle at 20% 100%, var(--fx-color, #a78bfa) 0 1.8px, transparent 3px),
-    radial-gradient(circle at 50% 100%, #fff 0 1.2px, transparent 2.6px),
-    radial-gradient(circle at 80% 100%, var(--fx-color, #a78bfa) 0 2.2px, transparent 3.6px),
-    radial-gradient(circle at 35% 100%, var(--fx-color, #a78bfa) 0 1.4px, transparent 2.8px),
-    radial-gradient(circle at 65% 100%, var(--fx-color, #a78bfa) 0 1.6px, transparent 3px);
-  background-size: 22% 100%, 28% 100%, 25% 100%, 18% 100%, 24% 100%;
-  background-repeat: repeat-x;
-  filter: drop-shadow(0 0 4px var(--fx-color, #a78bfa));
-  animation: frameEmbers 5.5s linear infinite;
+:is(.frame-fx-style-embers .frame-fx-sparks, .frame-fx2-style-embers .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(5 * var(--u)) color-mix(in srgb, var(--c) 55%, transparent));
 }
-@keyframes frameEmbers {
-  0% { transform: translateY(14%); opacity: 0; }
-  15% { opacity: calc(var(--fx-strength, 1) * 0.9); }
-  70% { opacity: calc(var(--fx-strength, 1) * 0.5); }
-  100% { transform: translateY(-58%); opacity: 0; }
+:is(.frame-fx-style-embers .frame-fx-sparks, .frame-fx2-style-embers .frame-fx-sparks-b)::before {
+  background-image:
+    radial-gradient(circle, #fff 0 18%, var(--c) 26% 58%, transparent 72%),
+    radial-gradient(circle, #fff 0 16%, var(--c) 24% 56%, transparent 70%),
+    radial-gradient(circle, #fff 0 20%, var(--c) 28% 60%, transparent 74%),
+    radial-gradient(circle, #fff 0 16%, var(--c) 24% 56%, transparent 70%),
+    radial-gradient(circle, #fff 0 18%, var(--c) 26% 58%, transparent 72%),
+    radial-gradient(circle, #fff 0 15%, var(--c) 23% 55%, transparent 69%),
+    radial-gradient(circle, #fff 0 17%, var(--c) 25% 57%, transparent 71%);
+  background-size:
+    calc(4 * var(--u)) calc(4 * var(--u)),
+    calc(2.8 * var(--u)) calc(2.8 * var(--u)),
+    calc(5 * var(--u)) calc(5 * var(--u)),
+    calc(3.4 * var(--u)) calc(3.4 * var(--u)),
+    calc(4.4 * var(--u)) calc(4.4 * var(--u)),
+    calc(2.6 * var(--u)) calc(2.6 * var(--u)),
+    calc(3.6 * var(--u)) calc(3.6 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 10% 108%, 24% 120%, 42% 112%, 58% 124%, 72% 108%, 86% 122%, 96% 106%;
+  animation: frameEmbersRise 7s linear infinite;
+}
+:is(.frame-fx-style-embers .frame-fx-sparks, .frame-fx2-style-embers .frame-fx-sparks-b)::after {
+  background-image:
+    radial-gradient(circle, #fff 0 15%, var(--c) 23% 55%, transparent 70%),
+    radial-gradient(circle, #fff 0 14%, var(--c) 22% 54%, transparent 68%),
+    radial-gradient(circle, #fff 0 16%, var(--c) 24% 56%, transparent 70%),
+    radial-gradient(circle, #fff 0 14%, var(--c) 22% 54%, transparent 68%),
+    radial-gradient(circle, #fff 0 15%, var(--c) 23% 55%, transparent 70%),
+    radial-gradient(circle, #fff 0 13%, var(--c) 21% 53%, transparent 67%);
+  background-size:
+    calc(2.6 * var(--u)) calc(2.6 * var(--u)),
+    calc(2 * var(--u)) calc(2 * var(--u)),
+    calc(3.2 * var(--u)) calc(3.2 * var(--u)),
+    calc(2.2 * var(--u)) calc(2.2 * var(--u)),
+    calc(2.8 * var(--u)) calc(2.8 * var(--u)),
+    calc(1.9 * var(--u)) calc(1.9 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 18% 118%, 36% 126%, 54% 116%, 68% 128%, 82% 114%, 92% 126%;
+  animation: frameEmbersRise2 4.8s linear infinite;
+}
+@keyframes frameEmbersRise {
+  0% { background-position: 10% 108%, 24% 120%, 42% 112%, 58% 124%, 72% 108%, 86% 122%, 96% 106%; opacity: 0; }
+  12% { opacity: var(--s, 1); }
+  80% { opacity: calc(var(--s, 1) * 0.45); }
+  100% { background-position: 14% -24%, 20% -34%, 46% -26%, 54% -38%, 76% -22%, 82% -36%, 98% -20%; opacity: 0; }
+}
+@keyframes frameEmbersRise2 {
+  0% { background-position: 18% 118%, 36% 126%, 54% 116%, 68% 128%, 82% 114%, 92% 126%; opacity: 0; }
+  14% { opacity: calc(var(--s, 1) * 0.85); }
+  82% { opacity: calc(var(--s, 1) * 0.35); }
+  100% { background-position: 22% -20%, 32% -30%, 58% -18%, 64% -32%, 86% -16%, 96% -28%; opacity: 0; }
 }
 
-/* Pétalas ao vento: pétalas descem em deriva. */
-.frame-fx-style-petals .frame-fx-sparks::before {
-  inset: -6%;
-  background-image:
-    radial-gradient(ellipse 3px 5px at 20% 0%, var(--fx-color, #a78bfa) 0 100%, transparent 100%),
-    radial-gradient(ellipse 2px 4px at 42% 0%, #fff 0 100%, transparent 100%),
-    radial-gradient(ellipse 3px 6px at 63% 0%, var(--fx-color, #a78bfa) 0 100%, transparent 100%),
-    radial-gradient(ellipse 2px 4px at 84% 0%, var(--fx-color, #a78bfa) 0 100%, transparent 100%);
-  background-size: 20% 100%, 26% 100%, 22% 100%, 24% 100%;
-  background-repeat: repeat-x;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--fx-color, #a78bfa) 60%, transparent));
-  animation: framePetals 8s linear infinite;
+/* Pétalas caindo: pétalas recortadas em SVG, em duas camadas de deriva. */
+:is(.frame-fx-style-petals .frame-fx, .frame-fx2-style-petals .frame-fx-b) {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 18%, transparent), transparent 72%);
+  filter: blur(calc(6 * var(--u)));
+  animation: frameAura 8s ease-in-out infinite;
 }
-@keyframes framePetals {
-  0% { transform: translateY(-10%) rotate(-4deg); opacity: 0; }
-  12% { opacity: calc(var(--fx-strength, 1) * 0.95); }
-  80% { opacity: calc(var(--fx-strength, 1) * 0.7); }
-  100% { transform: translateY(62%) rotate(7deg); opacity: 0; }
+:is(.frame-fx-style-petals .frame-fx-sparks, .frame-fx2-style-petals .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(4 * var(--u)) color-mix(in srgb, var(--c) 50%, transparent));
+}
+:is(.frame-fx-style-petals .frame-fx-sparks, .frame-fx2-style-petals .frame-fx-sparks-b)::before {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c) 45%, #fff), var(--c) 70%);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cpath transform='translate(12 10)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(104 34) rotate(28) scale(0.8)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(46 108) rotate(-24) scale(0.9)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(118 116) rotate(12) scale(0.6)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cpath transform='translate(12 10)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(104 34) rotate(28) scale(0.8)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(46 108) rotate(-24) scale(0.9)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(118 116) rotate(12) scale(0.6)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3C/svg%3E");
+  -webkit-mask-size: calc(90 * var(--u)) calc(90 * var(--u));
+  mask-size: calc(90 * var(--u)) calc(90 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: 0 -12%;
+  mask-position: 0 -12%;
+  animation: framePetalsFall 12s linear infinite, frameSway 7s ease-in-out infinite alternate;
+}
+:is(.frame-fx-style-petals .frame-fx-sparks, .frame-fx2-style-petals .frame-fx-sparks-b)::after {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c) 30%, #fff), color-mix(in srgb, var(--c) 80%, #fff));
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cpath transform='translate(12 10)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(104 34) rotate(28) scale(0.8)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(46 108) rotate(-24) scale(0.9)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(118 116) rotate(12) scale(0.6)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cpath transform='translate(12 10)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(104 34) rotate(28) scale(0.8)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(46 108) rotate(-24) scale(0.9)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3Cpath transform='translate(118 116) rotate(12) scale(0.6)' d='M4 12C6 4 13 1 20 6c7-5 14-2 16 6 3 9-3 18-12 24-2 1-3 2-4 2s-2-1-4-2C7 30 1 21 4 12z'/%3E%3C/svg%3E");
+  -webkit-mask-size: calc(64 * var(--u)) calc(64 * var(--u));
+  mask-size: calc(64 * var(--u)) calc(64 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: 0 -22%;
+  mask-position: 0 -22%;
+  opacity: 0.85;
+  animation: framePetalsFall2 9s linear infinite, frameSway 5.5s ease-in-out infinite alternate-reverse;
+}
+@keyframes framePetalsFall {
+  0% { -webkit-mask-position: 0 -12%; mask-position: 0 -12%; }
+  100% { -webkit-mask-position: 18% 112%; mask-position: 18% 112%; }
+}
+@keyframes framePetalsFall2 {
+  0% { -webkit-mask-position: 0 -22%; mask-position: 0 -22%; }
+  100% { -webkit-mask-position: -14% 120%; mask-position: -14% 120%; }
 }
 
-/* Anel tecnológico: arcos girando em volta da arte. */
-.frame-fx-style-tech .frame-fx {
+/* Penas caindo: silhuetas recortadas em SVG, com deriva lateral. */
+:is(.frame-fx-style-feathers .frame-fx, .frame-fx2-style-feathers .frame-fx-b) {
+  background: radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--c) 15%, transparent), transparent 72%);
+  filter: blur(calc(5 * var(--u)));
+  animation: frameAura 9s ease-in-out infinite;
+}
+:is(.frame-fx-style-feathers .frame-fx-sparks, .frame-fx2-style-feathers .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(4 * var(--u)) color-mix(in srgb, var(--c) 45%, transparent));
+}
+:is(.frame-fx-style-feathers .frame-fx-sparks, .frame-fx2-style-feathers .frame-fx-sparks-b)::before {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 40%, #fff), var(--c) 72%);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath transform='translate(18 10) rotate(10) scale(0.65)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(112 66) rotate(42) scale(0.55)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(52 112) rotate(-28) scale(0.6)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath transform='translate(18 10) rotate(10) scale(0.65)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(112 66) rotate(42) scale(0.55)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(52 112) rotate(-28) scale(0.6)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3C/svg%3E");
+  -webkit-mask-size: calc(120 * var(--u)) calc(120 * var(--u));
+  mask-size: calc(120 * var(--u)) calc(120 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: 0 -10%;
+  mask-position: 0 -10%;
+  animation: frameFeathersFall 14s linear infinite, frameSway 8s ease-in-out infinite alternate;
+}
+:is(.frame-fx-style-feathers .frame-fx-sparks, .frame-fx2-style-feathers .frame-fx-sparks-b)::after {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 28%, #fff), color-mix(in srgb, var(--c) 75%, #fff));
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath transform='translate(18 10) rotate(10) scale(0.65)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(112 66) rotate(42) scale(0.55)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(52 112) rotate(-28) scale(0.6)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath transform='translate(18 10) rotate(10) scale(0.65)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(112 66) rotate(42) scale(0.55)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3Cpath transform='translate(52 112) rotate(-28) scale(0.6)' d='M20 2c13 18 18 44 11 66-3 10-7 18-11 26-4-8-8-16-11-26C2 46 7 20 20 2z'/%3E%3C/svg%3E");
+  -webkit-mask-size: calc(84 * var(--u)) calc(84 * var(--u));
+  mask-size: calc(84 * var(--u)) calc(84 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: 0 -20%;
+  mask-position: 0 -20%;
+  opacity: 0.85;
+  animation: frameFeathersFall2 10s linear infinite, frameSway 5.5s ease-in-out infinite alternate-reverse;
+}
+@keyframes frameFeathersFall {
+  0% { -webkit-mask-position: 0 -10%; mask-position: 0 -10%; }
+  100% { -webkit-mask-position: 24% 110%; mask-position: 24% 110%; }
+}
+@keyframes frameFeathersFall2 {
+  0% { -webkit-mask-position: 0 -20%; mask-position: 0 -20%; }
+  100% { -webkit-mask-position: -18% 118%; mask-position: -18% 118%; }
+}
+
+/* Chuva fina: gotas inclinadas em duas camadas, com brilho no topo. */
+:is(.frame-fx-style-rain .frame-fx, .frame-fx2-style-rain .frame-fx-b) {
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%);
+  filter: blur(calc(4 * var(--u)));
+  animation: frameAura 6s ease-in-out infinite;
+}
+:is(.frame-fx-style-rain .frame-fx-sparks, .frame-fx2-style-rain .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(3 * var(--u)) color-mix(in srgb, var(--c) 55%, transparent));
+}
+:is(.frame-fx-style-rain .frame-fx-sparks, .frame-fx2-style-rain .frame-fx-sparks-b)::before {
+  background-image: repeating-linear-gradient(
+    100deg,
+    transparent 0 calc(6 * var(--u)),
+    color-mix(in srgb, var(--c) 85%, transparent) calc(6 * var(--u)) calc(7 * var(--u)),
+    color-mix(in srgb, var(--c) 30%, transparent) calc(7 * var(--u)) calc(8 * var(--u)),
+    transparent calc(8 * var(--u)) calc(13 * var(--u))
+  );
+  animation: frameRainFall 1.5s linear infinite;
+}
+:is(.frame-fx-style-rain .frame-fx-sparks, .frame-fx2-style-rain .frame-fx-sparks-b)::after {
+  background-image: repeating-linear-gradient(
+    78deg,
+    transparent 0 calc(10 * var(--u)),
+    color-mix(in srgb, var(--c) 60%, transparent) calc(10 * var(--u)) calc(11 * var(--u)),
+    transparent calc(11 * var(--u)) calc(21 * var(--u))
+  );
+  opacity: 0.8;
+  animation: frameRainFall2 2.3s linear infinite;
+}
+@keyframes frameRainFall {
+  0% { background-position: 0 0; }
+  100% { background-position: calc(22 * var(--u)) calc(86 * var(--u)); }
+}
+@keyframes frameRainFall2 {
+  0% { background-position: 0 0; }
+  100% { background-position: calc(-16 * var(--u)) calc(74 * var(--u)); }
+}
+
+/* Vapor etéreo: colunas de névoa que sobem, ondulam e se dissipam. */
+:is(.frame-fx-style-vapor .frame-fx, .frame-fx2-style-vapor .frame-fx-b) {
+  background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--c) 38%, transparent), transparent 74%);
+  filter: blur(calc(10 * var(--u)));
+  animation: frameAura 9s ease-in-out infinite;
+}
+:is(.frame-fx-style-vapor .frame-fx-sparks, .frame-fx2-style-vapor .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(10 * var(--u)) color-mix(in srgb, var(--c) 45%, transparent));
+}
+:is(.frame-fx-style-vapor .frame-fx-sparks, .frame-fx2-style-vapor .frame-fx-sparks-b)::before {
+  background-image:
+    radial-gradient(ellipse 46% 52% at 50% 50%, color-mix(in srgb, var(--c) 66%, transparent), transparent 72%),
+    radial-gradient(ellipse 40% 46% at 50% 50%, color-mix(in srgb, var(--c) 54%, transparent), transparent 70%),
+    radial-gradient(ellipse 52% 56% at 50% 50%, color-mix(in srgb, var(--c) 46%, transparent), transparent 68%),
+    radial-gradient(ellipse 36% 42% at 50% 50%, color-mix(in srgb, var(--c) 58%, transparent), transparent 70%);
+  background-size:
+    calc(38 * var(--u)) calc(30 * var(--u)),
+    calc(28 * var(--u)) calc(24 * var(--u)),
+    calc(44 * var(--u)) calc(34 * var(--u)),
+    calc(24 * var(--u)) calc(20 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 16% 116%, 52% 128%, 84% 112%, 34% 122%;
+  filter: blur(calc(4 * var(--u)));
+  animation: frameVaporRise 9s ease-in-out infinite;
+}
+:is(.frame-fx-style-vapor .frame-fx-sparks, .frame-fx2-style-vapor .frame-fx-sparks-b)::after {
+  background-image:
+    radial-gradient(ellipse 44% 50% at 50% 50%, color-mix(in srgb, var(--c) 56%, transparent), transparent 70%),
+    radial-gradient(ellipse 38% 44% at 50% 50%, color-mix(in srgb, var(--c) 44%, transparent), transparent 68%),
+    radial-gradient(ellipse 30% 38% at 50% 50%, color-mix(in srgb, var(--c) 52%, transparent), transparent 68%);
+  background-size:
+    calc(26 * var(--u)) calc(22 * var(--u)),
+    calc(34 * var(--u)) calc(28 * var(--u)),
+    calc(22 * var(--u)) calc(18 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 28% 124%, 64% 114%, 88% 130%;
+  filter: blur(calc(5 * var(--u)));
+  animation: frameVaporRise2 6.5s ease-in-out infinite;
+}
+@keyframes frameVaporRise {
+  0% { background-position: 16% 116%, 52% 128%, 84% 112%, 34% 122%; opacity: 0; }
+  16% { opacity: var(--s, 1); }
+  68% { opacity: calc(var(--s, 1) * 0.4); }
+  100% { background-position: 22% -22%, 46% -34%, 90% -16%, 30% -28%; opacity: 0; }
+}
+@keyframes frameVaporRise2 {
+  0% { background-position: 28% 124%, 64% 114%, 88% 130%; opacity: 0; }
+  20% { opacity: calc(var(--s, 1) * 0.85); }
+  72% { opacity: calc(var(--s, 1) * 0.35); }
+  100% { background-position: 24% -18%, 70% -24%, 84% -14%; opacity: 0; }
+}
+
+/* Nuvens flutuantes: nuvens recortadas em SVG que deslizam devagar. */
+:is(.frame-fx-style-clouds .frame-fx, .frame-fx2-style-clouds .frame-fx-b) {
+  background:
+    radial-gradient(ellipse 44% 26% at 20% 34%, color-mix(in srgb, var(--c) 44%, transparent), transparent 70%),
+    radial-gradient(ellipse 48% 28% at 74% 56%, color-mix(in srgb, var(--c) 36%, transparent), transparent 72%),
+    radial-gradient(ellipse 36% 22% at 46% 78%, color-mix(in srgb, var(--c) 30%, transparent), transparent 70%);
+  filter: blur(calc(10 * var(--u)));
+  animation: frameClouds 15s ease-in-out infinite;
+}
+:is(.frame-fx-style-clouds .frame-fx-sparks, .frame-fx2-style-clouds .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(6 * var(--u)) color-mix(in srgb, var(--c) 25%, transparent));
+}
+:is(.frame-fx-style-clouds .frame-fx-sparks, .frame-fx2-style-clouds .frame-fx-sparks-b)::before {
+  background: linear-gradient(160deg, #fff, color-mix(in srgb, var(--c) 45%, #fff));
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 140'%3E%3Cdefs%3E%3Cfilter id='b' x='-40%25' y='-40%25' width='180%25' height='180%25'%3E%3CfeGaussianBlur stdDeviation='3.4'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23b)' fill='black'%3E%3Cpath transform='translate(14 12) scale(0.64)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(132 48) scale(0.44)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(26 82) scale(0.36)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 140'%3E%3Cdefs%3E%3Cfilter id='b' x='-40%25' y='-40%25' width='180%25' height='180%25'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23b)' fill='black'%3E%3Cpath transform='translate(14 12) scale(0.64)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(132 48) scale(0.44)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(26 82) scale(0.36)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-size: calc(180 * var(--u)) calc(116 * var(--u));
+  mask-size: calc(180 * var(--u)) calc(116 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: -8% 8%;
+  mask-position: -8% 8%;
+  opacity: 0.38;
+  animation: frameCloudDrift 28s ease-in-out infinite alternate;
+}
+:is(.frame-fx-style-clouds .frame-fx-sparks, .frame-fx2-style-clouds .frame-fx-sparks-b)::after {
+  background: linear-gradient(160deg, #fff, color-mix(in srgb, var(--c) 55%, #fff));
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 140'%3E%3Cdefs%3E%3Cfilter id='b' x='-40%25' y='-40%25' width='180%25' height='180%25'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23b)' fill='black'%3E%3Cpath transform='translate(14 12) scale(0.64)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(132 48) scale(0.44)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(26 82) scale(0.36)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 140'%3E%3Cdefs%3E%3Cfilter id='b' x='-40%25' y='-40%25' width='180%25' height='180%25'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23b)' fill='black'%3E%3Cpath transform='translate(14 12) scale(0.64)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(132 48) scale(0.44)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3Cpath transform='translate(26 82) scale(0.36)' d='M30 90C10 90 0 76 0 62 0 48 11 36 25 36 28 20 42 8 60 8c16 0 30 9 36 23 4-2 9-3 14-3 18 0 32 14 32 32 0 16-14 30-32 30z'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-size: calc(120 * var(--u)) calc(77 * var(--u));
+  mask-size: calc(120 * var(--u)) calc(77 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: 10% -6%;
+  mask-position: 10% -6%;
+  opacity: 0.26;
+  animation: frameCloudDrift2 36s ease-in-out infinite alternate-reverse;
+}
+@keyframes frameClouds {
+  0%, 100% { transform: translateX(-2%) scale(0.98); opacity: calc(var(--s, 1) * 0.7); }
+  50% { transform: translateX(2%) scale(1.03); opacity: calc(var(--s, 1) * 1); }
+}
+@keyframes frameCloudDrift {
+  0% { -webkit-mask-position: -8% 8%; mask-position: -8% 8%; }
+  100% { -webkit-mask-position: 14% 0%; mask-position: 14% 0%; }
+}
+@keyframes frameCloudDrift2 {
+  0% { -webkit-mask-position: 10% -6%; mask-position: 10% -6%; }
+  100% { -webkit-mask-position: -12% 6%; mask-position: -12% 6%; }
+}
+
+/* Neve caindo: flocos de seis pontas recortados em SVG, em duas camadas. */
+:is(.frame-fx-style-snow .frame-fx, .frame-fx2-style-snow .frame-fx-b) {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 14%, transparent), transparent 72%);
+  filter: blur(calc(5 * var(--u)));
+  animation: frameAura 10s ease-in-out infinite;
+}
+:is(.frame-fx-style-snow .frame-fx-sparks, .frame-fx2-style-snow .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(3 * var(--u)) color-mix(in srgb, var(--c) 35%, #fff));
+}
+:is(.frame-fx-style-snow .frame-fx-sparks, .frame-fx2-style-snow .frame-fx-sparks-b)::before {
+  background: linear-gradient(150deg, #fff, color-mix(in srgb, var(--c) 40%, #fff));
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 160'%3E%3Cg stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath transform='translate(20 18)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(102 44) scale(0.75)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(50 106) scale(0.9)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(122 118) scale(0.6)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 160'%3E%3Cg stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath transform='translate(20 18)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(102 44) scale(0.75)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(50 106) scale(0.9)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(122 118) scale(0.6)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-size: calc(90 * var(--u)) calc(90 * var(--u));
+  mask-size: calc(90 * var(--u)) calc(90 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: 0 -10%;
+  mask-position: 0 -10%;
+  animation: frameSnowFall 18s linear infinite, frameSway 8s ease-in-out infinite alternate;
+}
+:is(.frame-fx-style-snow .frame-fx-sparks, .frame-fx2-style-snow .frame-fx-sparks-b)::after {
+  background: linear-gradient(150deg, #fff, color-mix(in srgb, var(--c) 50%, #fff));
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 160'%3E%3Cg stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath transform='translate(20 18)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(102 44) scale(0.75)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(50 106) scale(0.9)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(122 118) scale(0.6)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 160'%3E%3Cg stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath transform='translate(20 18)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(102 44) scale(0.75)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(50 106) scale(0.9)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3Cpath transform='translate(122 118) scale(0.6)' d='M12 0v24M2 6l20 12M22 6L2 18'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-size: calc(64 * var(--u)) calc(64 * var(--u));
+  mask-size: calc(64 * var(--u)) calc(64 * var(--u));
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: 0 -20%;
+  mask-position: 0 -20%;
+  opacity: 0.8;
+  animation: frameSnowFall2 12s linear infinite, frameSway 5.5s ease-in-out infinite alternate-reverse;
+}
+@keyframes frameSnowFall {
+  0% { -webkit-mask-position: 0 -10%; mask-position: 0 -10%; }
+  100% { -webkit-mask-position: 16% 110%; mask-position: 16% 110%; }
+}
+@keyframes frameSnowFall2 {
+  0% { -webkit-mask-position: 0 -20%; mask-position: 0 -20%; }
+  100% { -webkit-mask-position: -12% 118%; mask-position: -12% 118%; }
+}
+
+/* Vaga-lumes: pontos de luz que vagam e piscam. */
+:is(.frame-fx-style-fireflies .frame-fx, .frame-fx2-style-fireflies .frame-fx-b) {
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 20%, transparent), transparent 70%);
+  filter: blur(calc(8 * var(--u)));
+  animation: frameAura 9s ease-in-out infinite;
+}
+:is(.frame-fx-style-fireflies .frame-fx-sparks, .frame-fx2-style-fireflies .frame-fx-sparks-b) {
+  filter: drop-shadow(0 0 calc(7 * var(--u)) color-mix(in srgb, var(--c) 70%, transparent));
+}
+:is(.frame-fx-style-fireflies .frame-fx-sparks, .frame-fx2-style-fireflies .frame-fx-sparks-b)::before {
+  background-image:
+    radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u))), radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u))), radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u))), radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u))), radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u))), radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u))), radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u))), radial-gradient(circle, #fff 0 calc(1.1 * var(--u)), var(--c) calc(1.5 * var(--u)) calc(2.6 * var(--u)), transparent calc(4.6 * var(--u)));
+  background-size:
+    calc(10 * var(--u)) calc(10 * var(--u)),
+    calc(10 * var(--u)) calc(10 * var(--u)),
+    calc(10 * var(--u)) calc(10 * var(--u)),
+    calc(10 * var(--u)) calc(10 * var(--u)),
+    calc(10 * var(--u)) calc(10 * var(--u)),
+    calc(10 * var(--u)) calc(10 * var(--u)),
+    calc(10 * var(--u)) calc(10 * var(--u)),
+    calc(10 * var(--u)) calc(10 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 6% 22%, 94% 14%, 82% 84%, 10% 78%, 50% 4%, 96% 48%, 26% 94%, 68% 6%;
+  animation: frameFireflies 12s ease-in-out infinite, frameFirefliesBlink 4.2s ease-in-out infinite;
+}
+:is(.frame-fx-style-fireflies .frame-fx-sparks, .frame-fx2-style-fireflies .frame-fx-sparks-b)::after {
+  background-image:
+    radial-gradient(circle, #fff 0 calc(0.9 * var(--u)), var(--c) calc(1.3 * var(--u)) calc(2.2 * var(--u)), transparent calc(3.8 * var(--u))), radial-gradient(circle, #fff 0 calc(0.9 * var(--u)), var(--c) calc(1.3 * var(--u)) calc(2.2 * var(--u)), transparent calc(3.8 * var(--u))), radial-gradient(circle, #fff 0 calc(0.9 * var(--u)), var(--c) calc(1.3 * var(--u)) calc(2.2 * var(--u)), transparent calc(3.8 * var(--u))), radial-gradient(circle, #fff 0 calc(0.9 * var(--u)), var(--c) calc(1.3 * var(--u)) calc(2.2 * var(--u)), transparent calc(3.8 * var(--u))), radial-gradient(circle, #fff 0 calc(0.9 * var(--u)), var(--c) calc(1.3 * var(--u)) calc(2.2 * var(--u)), transparent calc(3.8 * var(--u))), radial-gradient(circle, #fff 0 calc(0.9 * var(--u)), var(--c) calc(1.3 * var(--u)) calc(2.2 * var(--u)), transparent calc(3.8 * var(--u)));
+  background-size:
+    calc(8 * var(--u)) calc(8 * var(--u)),
+    calc(8 * var(--u)) calc(8 * var(--u)),
+    calc(8 * var(--u)) calc(8 * var(--u)),
+    calc(8 * var(--u)) calc(8 * var(--u)),
+    calc(8 * var(--u)) calc(8 * var(--u)),
+    calc(8 * var(--u)) calc(8 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 4% 38%, 96% 30%, 78% 94%, 16% 92%, 58% 96%, 88% 66%;
+  opacity: 0.85;
+  animation: frameFirefliesAlt 9s ease-in-out infinite, frameFirefliesBlink 3s ease-in-out infinite reverse;
+}
+@keyframes frameFireflies {
+  0%, 100% { background-position: 6% 22%, 94% 14%, 82% 84%, 10% 78%, 50% 4%, 96% 48%, 26% 94%, 68% 6%; }
+  50% { background-position: 12% 32%, 88% 24%, 76% 74%, 16% 68%, 56% 12%, 90% 56%, 32% 86%, 72% 14%; }
+}
+@keyframes frameFirefliesAlt {
+  0%, 100% { background-position: 4% 38%, 96% 30%, 78% 94%, 16% 92%, 58% 96%, 88% 66%; }
+  50% { background-position: 10% 28%, 90% 42%, 72% 84%, 22% 80%, 62% 88%, 82% 58%; }
+}
+@keyframes frameFirefliesBlink {
+  0%, 100% { opacity: calc(var(--s, 1) * 0.7); }
+  50% { opacity: var(--s, 1); }
+}
+
+/* Anel tecnológico: arcos e leituras girando em volta da arte. */
+:is(.frame-fx-style-tech .frame-fx, .frame-fx2-style-tech .frame-fx-b) {
   background: conic-gradient(
     from 0deg,
     transparent 0 8%,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 90%, transparent) 14%,
+    color-mix(in srgb, var(--c) 90%, transparent) 14%,
     transparent 22%,
     transparent 46%,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 65%, transparent) 54%,
+    color-mix(in srgb, var(--c) 65%, transparent) 54%,
     transparent 62%,
     transparent 78%,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 85%, transparent) 86%,
+    color-mix(in srgb, var(--c) 85%, transparent) 86%,
     transparent 94%
   );
-  mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px), #000 calc(100% - 2px), transparent 100%);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px), #000 calc(100% - 2px), transparent 100%);
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--fx-color, #a78bfa) 70%, transparent));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 10 * var(--u)), #000 calc(100% - 9 * var(--u)), #000 calc(100% - 2 * var(--u)), transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 10 * var(--u)), #000 calc(100% - 9 * var(--u)), #000 calc(100% - 2 * var(--u)), transparent 100%);
+  filter: drop-shadow(0 0 calc(8 * var(--u)) color-mix(in srgb, var(--c) 70%, transparent));
   animation: frameSpin 10s linear infinite;
 }
-.frame-fx-style-tech .frame-fx::before {
-  inset: 5%;
-  border: 1px dashed color-mix(in srgb, var(--fx-color, #a78bfa) 55%, transparent);
+:is(.frame-fx-style-tech .frame-fx, .frame-fx2-style-tech .frame-fx-b)::before {
+  inset: 4%;
+  border: calc(1 * var(--u)) dashed color-mix(in srgb, var(--c) 55%, transparent);
   opacity: 0.55;
   animation: frameSpin 26s linear infinite reverse;
+}
+:is(.frame-fx-style-tech .frame-fx, .frame-fx2-style-tech .frame-fx-b)::after {
+  inset: 9%;
+  background: conic-gradient(
+    from 180deg,
+    transparent 0 30%,
+    color-mix(in srgb, var(--c) 75%, transparent) 38%,
+    transparent 46% 100%
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3 * var(--u)), #000 calc(100% - 2 * var(--u)));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3 * var(--u)), #000 calc(100% - 2 * var(--u)));
+  animation: frameSpin 7s linear infinite reverse;
+}
+:is(.frame-fx-style-tech .frame-fx-sparks, .frame-fx2-style-tech .frame-fx-sparks-b)::before {
+  background-image:
+    radial-gradient(circle, #fff 0 40%, transparent 70%),
+    radial-gradient(circle, var(--c) 0 45%, transparent 72%),
+    radial-gradient(circle, var(--c) 0 45%, transparent 72%),
+    radial-gradient(circle, #fff 0 35%, transparent 65%);
+  background-size:
+    calc(2 * var(--u)) calc(2 * var(--u)),
+    calc(2.4 * var(--u)) calc(2.4 * var(--u)),
+    calc(2.4 * var(--u)) calc(2.4 * var(--u)),
+    calc(1.8 * var(--u)) calc(1.8 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 12% 50%, 88% 50%, 50% 12%, 50% 88%;
+  filter: drop-shadow(0 0 calc(3 * var(--u)) var(--c));
+  animation: frameTwinkle 3.2s ease-in-out infinite;
 }
 @keyframes frameSpin {
   to { transform: rotate(360deg); }
 }
 
-/* Raios divinos: luz em leque girando devagar. */
-.frame-fx-style-holy .frame-fx {
+/* Raios divinos: luz em leque girando devagar e fagulhas subindo. */
+:is(.frame-fx-style-holy .frame-fx, .frame-fx2-style-holy .frame-fx-b) {
   background:
     repeating-conic-gradient(
       from 0deg,
-      color-mix(in srgb, var(--fx-color, #a78bfa) 24%, transparent) 0deg 4deg,
+      color-mix(in srgb, var(--c) 26%, transparent) 0deg 4deg,
       transparent 4deg 18deg
     ),
-    radial-gradient(circle, color-mix(in srgb, var(--fx-color, #a78bfa) 26%, transparent), transparent 70%);
-  mask: radial-gradient(circle, #000 30%, transparent 74%);
-  -webkit-mask: radial-gradient(circle, #000 30%, transparent 74%);
-  filter: blur(0.4px) drop-shadow(0 0 12px color-mix(in srgb, var(--fx-color, #a78bfa) 40%, transparent));
-  animation: frameHoly 14s linear infinite;
+    radial-gradient(circle, color-mix(in srgb, var(--c) 28%, transparent), transparent 70%);
+  mask: radial-gradient(circle, #000 28%, transparent 74%);
+  -webkit-mask: radial-gradient(circle, #000 28%, transparent 74%);
+  filter: blur(calc(0.4 * var(--u))) drop-shadow(0 0 calc(12 * var(--u)) color-mix(in srgb, var(--c) 40%, transparent));
+  animation: frameHoly 16s linear infinite;
+}
+:is(.frame-fx-style-holy .frame-fx-sparks, .frame-fx2-style-holy .frame-fx-sparks-b)::before {
+  background-image:
+    radial-gradient(circle, #fff 0 25%, var(--c) 35% 55%, transparent 72%),
+    radial-gradient(circle, #fff 0 20%, var(--c) 30% 52%, transparent 70%),
+    radial-gradient(circle, #fff 0 22%, var(--c) 32% 54%, transparent 71%),
+    radial-gradient(circle, #fff 0 20%, var(--c) 30% 52%, transparent 70%),
+    radial-gradient(circle, #fff 0 22%, var(--c) 32% 54%, transparent 71%);
+  background-size:
+    calc(2.6 * var(--u)) calc(2.6 * var(--u)),
+    calc(2 * var(--u)) calc(2 * var(--u)),
+    calc(2.4 * var(--u)) calc(2.4 * var(--u)),
+    calc(1.8 * var(--u)) calc(1.8 * var(--u)),
+    calc(2.2 * var(--u)) calc(2.2 * var(--u));
+  background-repeat: no-repeat;
+  background-position: 18% 80%, 42% 68%, 62% 84%, 78% 62%, 88% 78%;
+  filter: drop-shadow(0 0 calc(4 * var(--u)) var(--c));
+  animation: frameHolyMotes 8s ease-in-out infinite;
 }
 @keyframes frameHoly {
-  0% { transform: rotate(0deg); opacity: calc(var(--fx-strength, 1) * 0.75); }
-  50% { opacity: calc(var(--fx-strength, 1) * 1); }
-  100% { transform: rotate(360deg); opacity: calc(var(--fx-strength, 1) * 0.75); }
+  0% { transform: rotate(0deg); opacity: calc(var(--s, 1) * 0.75); }
+  50% { opacity: calc(var(--s, 1) * 1); }
+  100% { transform: rotate(360deg); opacity: calc(var(--s, 1) * 0.75); }
+}
+@keyframes frameHolyMotes {
+  0% { background-position: 18% 90%, 42% 78%, 62% 94%, 78% 72%, 88% 88%; opacity: 0; }
+  15% { opacity: var(--s, 1); }
+  70% { opacity: calc(var(--s, 1) * 0.55); }
+  100% { background-position: 22% 20%, 46% 10%, 58% 24%, 82% 6%, 84% 18%; opacity: 0; }
 }
 
-/* Sombra espectral: névoa escura que respira. */
-.frame-fx-style-shadow .frame-fx {
-  background: radial-gradient(
-    circle at 50% 55%,
-    color-mix(in srgb, var(--fx-color, #a78bfa) 28%, transparent),
-    transparent 66%
-  );
-  filter: blur(14px);
-  animation: frameShadow 7s ease-in-out infinite;
-}
-.frame-fx-style-shadow .frame-fx::before {
-  inset: 6% -2%;
+/* Sombra espectral: névoa escura que respira e desliza. */
+:is(.frame-fx-style-shadow .frame-fx, .frame-fx2-style-shadow .frame-fx-b) {
   background:
-    radial-gradient(ellipse 60% 34% at 24% 78%, color-mix(in srgb, var(--fx-color, #a78bfa) 30%, transparent), transparent 70%),
-    radial-gradient(ellipse 50% 30% at 78% 30%, color-mix(in srgb, var(--fx-color, #a78bfa) 24%, transparent), transparent 70%);
-  filter: blur(10px);
-  animation: frameShadow 9s ease-in-out infinite reverse;
+    radial-gradient(ellipse 55% 40% at 30% 62%, color-mix(in srgb, var(--c) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 36% at 72% 38%, color-mix(in srgb, var(--c) 24%, transparent), transparent 70%),
+    radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--c) 22%, transparent), transparent 68%);
+  filter: blur(calc(14 * var(--u)));
+  animation: frameShadow 8s ease-in-out infinite;
+}
+:is(.frame-fx-style-shadow .frame-fx, .frame-fx2-style-shadow .frame-fx-b)::before {
+  inset: 4% -2%;
+  background:
+    radial-gradient(ellipse 60% 34% at 24% 78%, color-mix(in srgb, var(--c) 32%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 30% at 78% 30%, color-mix(in srgb, var(--c) 26%, transparent), transparent 70%);
+  filter: blur(calc(10 * var(--u)));
+  animation: frameShadowAlt 11s ease-in-out infinite reverse;
+}
+:is(.frame-fx-style-shadow .frame-fx-sparks, .frame-fx2-style-shadow .frame-fx-sparks-b)::before {
+  background:
+    radial-gradient(ellipse 20% 8% at 20% 60%, color-mix(in srgb, var(--c) 20%, transparent), transparent 70%),
+    radial-gradient(ellipse 18% 7% at 76% 42%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%);
+  filter: blur(calc(6 * var(--u)));
+  animation: frameShadowDrift 13s ease-in-out infinite;
 }
 @keyframes frameShadow {
-  0%, 100% { opacity: calc(var(--fx-strength, 1) * 0.55); transform: scale(0.97); }
-  50% { opacity: calc(var(--fx-strength, 1) * 0.95); transform: scale(1.05) translateY(-1%); }
+  0%, 100% { opacity: calc(var(--s, 1) * 0.55); transform: scale(0.97); }
+  50% { opacity: calc(var(--s, 1) * 0.95); transform: scale(1.05) translateY(-1%); }
+}
+@keyframes frameShadowAlt {
+  0%, 100% { transform: scale(0.98) translateX(-2%); opacity: calc(var(--s, 1) * 0.45); }
+  50% { transform: scale(1.04) translateX(2%); opacity: calc(var(--s, 1) * 0.8); }
+}
+@keyframes frameShadowDrift {
+  0%, 100% { transform: translateX(-3%) translateY(1%); opacity: calc(var(--s, 1) * 0.35); }
+  50% { transform: translateX(3%) translateY(-2%); opacity: calc(var(--s, 1) * 0.7); }
 }
 
 .frame-iniciado::before {
