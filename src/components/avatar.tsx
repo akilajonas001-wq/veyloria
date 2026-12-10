@@ -94,7 +94,10 @@ export function Avatar({
    * é calculada a partir do `--frame-display` real da moldura equipada.
    */
   reserve?: "none" | "left" | "right" | "both";
-  /** Congela as animações (miniaturas e listas do estúdio). */
+  /**
+   * Congela as animações (miniaturas e listas do estúdio). Avatares `xs` e
+   * `sm` de listas já congelam sozinhos; o do cabeçalho (`priority`) anima.
+   */
   still?: boolean;
   /** Carrega a arte imediatamente, sem lazy (cabeçalho). */
   priority?: boolean;
@@ -114,6 +117,11 @@ export function Avatar({
     presence === "online" ? "bg-emerald-400" : presence === "away" ? "bg-amber-400" : presence === "invisible" ? "bg-zinc-500" : "bg-zinc-600";
   const effectStyle = frameEffect && frameEffect.style !== "none" ? frameEffect.style : null;
   const effectStyle2 = frameEffect2 && frameEffect2.style !== "none" ? frameEffect2.style : null;
+  /* Miniaturas mantêm a arte e os dois efeitos, mas sem animação. Em listas e
+     no chat há dezenas de avatares; cada camada animada com máscara e filtro
+     custa um recálculo de estilo por quadro e engasga a rolagem. O avatar do
+     cabeçalho é a exceção (`priority`): aparece uma vez e dá vida ao site. */
+  const freezeEffects = still || (SMALL_SIZES.has(size) && !priority);
   const glowFilter = frameGlowFilter([frameEffect, frameEffect2]);
   const effectVars =
     effectStyle || effectStyle2
@@ -137,7 +145,7 @@ export function Avatar({
         effectStyle2 && `frame-fx2-style-${effectStyle2}`,
         `frame-size-${size}`,
         reserve !== "none" && `frame-reserve-${reserve}`,
-        still && "frame-fx-still",
+        freezeEffects && "frame-fx-still",
         SMALL_SIZES.has(size) && "frame-fx-sm",
         LARGE_SIZES.has(size) && "frame-fx-lg",
         className

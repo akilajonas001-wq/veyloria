@@ -58,6 +58,7 @@ import { SheetPortrait } from "@/components/sheets/sheet-portrait";
 import { apiFetch, deleteJson, patchJson, postJson, uploadImage } from "@/lib/client";
 import { legacySheetContent, sheetFirstLine, stripSheetMarkup } from "@/lib/sheet-markup";
 import { cn, formatDateTime, formatTime, getPresenceLabel, timeAgo } from "@/lib/utils";
+import { useChatScroll } from "@/lib/use-chat-scroll";
 import type { RoomRole, StyledTitle as TitleType } from "@/types";
 
 export type RoomDetail = {
@@ -325,7 +326,7 @@ export function RoomView({
   const [mutedUntil, setMutedUntil] = useState(initialMutedUntil);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [nearBottom, setNearBottom] = useState(true);
+  const { scrollRef, nearBottom, onScroll: handleChatScroll } = useChatScroll(160);
 
   const [text, setText] = useState("");
   const [kind, setKind] = useState<"text" | "ic" | "ooc">("text");
@@ -411,7 +412,6 @@ export function RoomView({
   const [subroomGuide, setSubroomGuide] = useState<RoomSubroomInfo | null>(null);
   const [subroomActionBusy, setSubroomActionBusy] = useState<string | null>(null);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -2016,10 +2016,7 @@ export function RoomView({
           )}
           <div
             ref={scrollRef}
-            onScroll={(event) => {
-              const element = event.currentTarget;
-              setNearBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 160);
-            }}
+            onScroll={handleChatScroll}
             className="chat-scroll chat-bg flex-1 overflow-y-auto px-3 py-4 sm:px-6"
             style={
               activeSubroom?.cover_url

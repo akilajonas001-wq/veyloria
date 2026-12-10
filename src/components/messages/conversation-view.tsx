@@ -42,6 +42,7 @@ import {
   uploadImage,
 } from "@/lib/client";
 import { cn, formatTime, getPresenceLabel } from "@/lib/utils";
+import { useChatScroll } from "@/lib/use-chat-scroll";
 import type { StyledTitle as TitleType } from "@/types";
 
 export type ChatConversation = {
@@ -165,9 +166,8 @@ export function ConversationView({
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
-  const [nearBottom, setNearBottom] = useState(true);
+  const { scrollRef, nearBottom, onScroll: handleChatScroll } = useChatScroll(150);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -748,10 +748,7 @@ export function ConversationView({
 
         <div
           ref={scrollRef}
-          onScroll={(event) => {
-            const element = event.currentTarget;
-            setNearBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 150);
-          }}
+          onScroll={handleChatScroll}
           className="chat-scroll chat-bg flex-1 overflow-y-auto px-3 py-4 sm:px-6"
         >
           <div className="mx-auto max-w-3xl space-y-1">

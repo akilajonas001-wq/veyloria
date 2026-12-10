@@ -2352,6 +2352,34 @@ input[type="color"]::-webkit-color-swatch {
 /* ——— Conteúdo do chat ——— */
 .chat-scroll {
   scrollbar-gutter: stable;
+  /* A lista cresce para baixo; qualquer excesso lateral é só a arte da
+     moldura encostando na borda e não deve virar rolagem horizontal. */
+  overflow-x: hidden;
+  /* Ao chegar ao fim, a roda do mouse não deve arrastar a página junto. */
+  overscroll-behavior: contain;
+  /* Isola layout e pintura do chat do restante da página durante a rolagem. */
+  contain: layout paint;
+  will-change: scroll-position;
+}
+
+/* Enquanto uma lista de mensagens desliza, congela somente as camadas
+   decorativas das molduras na página inteira (inclusive o avatar do topo).
+   Cada partícula combina máscara, filtro e animação contínua; mantê-las
+   animando durante o scroll derrubava a rolagem para ~30fps. Ao parar de
+   rolar, tudo volta sozinho. */
+html.chat-scrolling .avatar-frame .frame-fx,
+html.chat-scrolling .avatar-frame .frame-fx-b,
+html.chat-scrolling .avatar-frame .frame-fx-sparks,
+html.chat-scrolling .avatar-frame .frame-fx-sparks-b,
+html.chat-scrolling .avatar-frame .frame-fx::before,
+html.chat-scrolling .avatar-frame .frame-fx::after,
+html.chat-scrolling .avatar-frame .frame-fx-b::before,
+html.chat-scrolling .avatar-frame .frame-fx-b::after,
+html.chat-scrolling .avatar-frame .frame-fx-sparks::before,
+html.chat-scrolling .avatar-frame .frame-fx-sparks::after,
+html.chat-scrolling .avatar-frame .frame-fx-sparks-b::before,
+html.chat-scrolling .avatar-frame .frame-fx-sparks-b::after {
+  animation-play-state: paused !important;
 }
 .message-body {
   white-space: pre-wrap;
