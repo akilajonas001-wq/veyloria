@@ -23,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ),
     query<{
       slug: string;
+      art_display: number | string | null;
       effect_style: string | null;
       effect_color: string | null;
       effect_intensity: number | string | null;
@@ -30,22 +31,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       effect2_color: string | null;
       effect2_intensity: number | string | null;
     }>(
-      `SELECT slug, effect_style, effect_color, effect_intensity,
+      `SELECT slug, art_display,
+              effect_style, effect_color, effect_intensity,
               effect2_style, effect2_color, effect2_intensity
          FROM frames
-        WHERE image_url IS NOT NULL
-          AND (
-            (effect_style IS NOT NULL AND effect_style <> 'none')
-            OR (effect2_style IS NOT NULL AND effect2_style <> 'none')
-          )`
+        WHERE image_url IS NOT NULL`
     ),
   ]);
 
-  // As cores dos efeitos vivem no banco e são aplicadas por classes; assim
-  // qualquer avatar do site ganha os dois efeitos sem carregar mais dados.
+  // As cores dos efeitos e a malha da arte vivem no banco e são aplicadas por
+  // classes; assim qualquer avatar do site ganha o acabamento sem carregar
+  // mais dados.
   const effectCss = effects
     .map((row) => {
       const slug = row.slug.replace(/[^a-z0-9-]/g, "");
+      const displayRaw = Number(row.art_display);
+      const display = Number.isFinite(displayRaw)
+        ? Math.min(3.2, Math.max(2, displayRaw))
+        : 2;
       const color = row.effect_color && /^#[0-9a-fA-F]{6}$/.test(row.effect_color) ? row.effect_color : "#a78bfa";
       const color2 = row.effect2_color && /^#[0-9a-fA-F]{6}$/.test(row.effect2_color) ? row.effect2_color : "#7dd3fc";
       const rawIntensity = Number(row.effect_intensity);
@@ -54,23 +57,42 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       const intensity2 = Math.min(2, Math.max(0, Number.isFinite(rawIntensity2) ? rawIntensity2 : 1));
       const style = parseFrameEffectStyle(row.effect_style);
       const style2 = parseFrameEffectStyle(row.effect2_style);
+      const hasEffect = style !== "none" || style2 !== "none";
+
+      // Molduras comuns (200% e sem efeito) usam os padrões do CSS.
+      if (!hasEffect && display === 2) return "";
+
       const glow = Math.round(Math.min(1, intensity / 2) * 100);
       const glow2 = Math.round(Math.min(1, intensity2 / 2) * 100);
-      const filter = frameGlowFilter([
-        { style, color, intensity },
-        { style: style2, color: color2, intensity: intensity2 },
-      ]);
+      const filter =
+        hasEffect
+          ? frameGlowFilter([
+              { style, color, intensity },
+              { style: style2, color: color2, intensity: intensity2 },
+            ])
+          : "";
       const vars = [
-        `--fx-color:${color}`,
-        `--fx-strength:${intensity}`,
-        `--fx-glow:${glow}%`,
-        `--fx2-color:${color2}`,
-        `--fx2-strength:${intensity2}`,
-        `--fx2-glow:${glow2}%`,
+        `--frame-display:${display}`,
+        `--frame-art-size:${display * 100}%`,
       ];
+      if (style !== "none") {
+        vars.push(
+          `--fx-color:${color}`,
+          `--fx-strength:${intensity}`,
+          `--fx-glow:${glow}%`
+        );
+      }
+      if (style2 !== "none") {
+        vars.push(
+          `--fx2-color:${color2}`,
+          `--fx2-strength:${intensity2}`,
+          `--fx2-glow:${glow2}%`
+        );
+      }
       if (filter) vars.push(`--frame-glow-filter:${filter}`);
       return `.frame-fx-${slug}{${vars.join(";")}}`;
     })
+    .filter(Boolean)
     .join("");
 
   return (

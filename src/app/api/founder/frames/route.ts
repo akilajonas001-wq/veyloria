@@ -5,7 +5,12 @@ import { one } from "@/lib/db";
 import { deleteImage } from "@/lib/storage";
 import { FRAME_CATEGORIES } from "@/lib/titles";
 import { FRAME_EFFECT_STYLES, frameEffectCssClass } from "@/lib/frames";
-import { bakeFrameArt, fitFrameArt } from "@/lib/frame-art";
+import {
+  FRAME_STRETCH_MAX,
+  FRAME_STRETCH_MIN,
+  bakeFrameArt,
+  fitFrameArt,
+} from "@/lib/frame-art";
 
 const accessSchema = z.enum(["free", "time", "staff", "founder", "grant"]);
 
@@ -13,6 +18,8 @@ const transformSchema = {
   scale: z.number().min(0.25).max(6),
   offsetX: z.number().min(-200).max(200),
   offsetY: z.number().min(-200).max(200),
+  stretchX: z.number().min(FRAME_STRETCH_MIN).max(FRAME_STRETCH_MAX).optional().default(1),
+  stretchY: z.number().min(FRAME_STRETCH_MIN).max(FRAME_STRETCH_MAX).optional().default(1),
 };
 
 const schema = z.discriminatedUnion("action", [
@@ -85,6 +92,8 @@ export async function POST(request: Request) {
       scale: data.scale,
       offsetX: data.offsetX,
       offsetY: data.offsetY,
+      stretchX: data.stretchX,
+      stretchY: data.stretchY,
     };
 
     if (data.id) {
@@ -97,7 +106,7 @@ export async function POST(request: Request) {
       const sourceUrl = current.art_source_url || current.image_url;
       if (!sourceUrl) throw new ApiError(422, "Esta moldura ainda não tem uma arte enviada.");
 
-      let baked: { url: string };
+      let baked: { url: string; display: number };
       try {
         baked = await bakeFrameArt(data.sourceUrl || sourceUrl, transform, current.slug);
       } catch (error) {
@@ -112,10 +121,11 @@ export async function POST(request: Request) {
         `UPDATE frames
             SET name = $1, category = $2, description = $3, access = $4, unlock_days = $5,
                 image_url = $6, art_source_url = $7, art_scale = $8, art_offset_x = $9, art_offset_y = $10,
-                effect_style = $11, effect_color = $12, effect_intensity = $13,
-                effect2_style = $14, effect2_color = $15, effect2_intensity = $16,
-                css_class = $17
-          WHERE id = $18
+                art_stretch_x = $11, art_stretch_y = $12, art_display = $13,
+                effect_style = $14, effect_color = $15, effect_intensity = $16,
+                effect2_style = $17, effect2_color = $18, effect2_intensity = $19,
+                css_class = $20
+          WHERE id = $21
           RETURNING id`,
         [
           cleanText(data.name, 60),
@@ -128,6 +138,9 @@ export async function POST(request: Request) {
           transform.scale,
           transform.offsetX,
           transform.offsetY,
+          transform.stretchX,
+          transform.stretchY,
+          baked.display,
           data.effectStyle,
           data.effectColor,
           data.effectIntensity,
@@ -147,7 +160,7 @@ export async function POST(request: Request) {
         await deleteImage(current.art_source_url);
       }
 
-      return NextResponse.json({ ok: true, id: updated?.id, imageUrl: baked.url });
+      return NextResponse.json({ ok: true, id: updated?.id, imageUrl: baked.url, display: baked.display });
     }
 
     const slug = data.slug;
@@ -156,7 +169,7 @@ export async function POST(request: Request) {
     const exists = await one<{ id: string }>("SELECT id FROM frames WHERE slug = $1", [slug]);
     if (exists) throw new ApiError(409, "Já existe uma moldura com esse identificador.");
 
-    let baked: { url: string };
+    let baked: { url: string; display: number };
     try {
       baked = await bakeFrameArt(data.sourceUrl, transform, slug);
     } catch (error) {
@@ -169,11 +182,11 @@ export async function POST(request: Request) {
     const created = await one<{ id: string }>(
       `INSERT INTO frames
          (slug, name, category, description, css_class, image_url, art_source_url,
-          art_scale, art_offset_x, art_offset_y,
+          art_scale, art_offset_x, art_offset_y, art_stretch_x, art_stretch_y, art_display,
           effect_style, effect_color, effect_intensity,
           effect2_style, effect2_color, effect2_intensity,
           is_builtin, is_active, access, unlock_days, kind, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,false,true,$17,$18,'profile',$19)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,false,true,$20,$21,'profile',$22)
        RETURNING id`,
       [
         slug,
@@ -186,6 +199,9 @@ export async function POST(request: Request) {
         transform.scale,
         transform.offsetX,
         transform.offsetY,
+        transform.stretchX,
+        transform.stretchY,
+        baked.display,
         data.effectStyle,
         data.effectColor,
         data.effectIntensity,
@@ -198,7 +214,7 @@ export async function POST(request: Request) {
       ]
     );
 
-    return NextResponse.json({ ok: true, id: created?.id, imageUrl: baked.url }, { status: 201 });
+    return NextResponse.json({ ok: true, id: created?.id, imageUrl: baked.url, display: baked.display }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

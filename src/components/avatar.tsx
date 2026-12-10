@@ -24,6 +24,7 @@ export function Avatar({
   frameClass,
   frameImage,
   frameTransform,
+  frameDisplay,
   frameEffect,
   frameEffect2,
   size = "md",
@@ -37,10 +38,21 @@ export function Avatar({
   frameImage?: string | null;
   /**
    * Enquadramento ao vivo usado pelo estúdio de molduras. No site a arte já é
-   * servida assada no canvas de 1200px, então as páginas normais continuam
+   * servida assada no canvas oficial, então as páginas normais continuam
    * usando o enquadramento padrão.
    */
-  frameTransform?: { scale: number; offsetX: number; offsetY: number } | null;
+  frameTransform?: {
+    scale: number;
+    offsetX: number;
+    offsetY: number;
+    /** Altura/largura da arte original (1 para artes quadradas). */
+    ratio?: number;
+  } | null;
+  /**
+   * Quantos diâmetros de avatar a arte assada ocupa (2 = 200%). A malha pode
+   * crescer o canvas; no site esse valor chega pelas classes frame-fx-*.
+   */
+  frameDisplay?: number | null;
   /**
    * Efeito temático ao vivo (usado pelo estúdio). No site o estilo e a cor vêm
    * das classes frame-fx-* da moldura equipada.
@@ -53,6 +65,14 @@ export function Avatar({
   presence?: string | null;
   position?: { x: number; y: number; zoom: number } | null;
 }) {
+  const display = frameDisplay && frameDisplay > 0 ? frameDisplay : 2;
+  const meshVars = frameDisplay
+    ? ({
+        "--frame-art-size": `${display * 100}%`,
+        "--frame-display": display,
+      } as CSSProperties)
+    : undefined;
+
   const style = position
     ? { objectPosition: `${position.x}% ${position.y}%`, transform: `scale(${position.zoom || 1})` }
     : undefined;
@@ -85,7 +105,7 @@ export function Avatar({
         LARGE_SIZES.has(size) && "frame-fx-lg",
         className
       )}
-      style={effectVars}
+      style={meshVars ? { ...effectVars, ...meshVars } : effectVars}
     >
       {frameImage && (
         <>

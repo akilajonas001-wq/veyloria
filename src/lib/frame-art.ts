@@ -3,6 +3,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { ApiError } from "@/lib/api";
+import {
+  FRAME_STRETCH_MAX,
+  FRAME_STRETCH_MIN,
+  frameMeshGeometry,
+  measureOpaqueArt,
+  warpFramePixels,
+} from "@/lib/frame-mesh";
+
+export { FRAME_STRETCH_MAX, FRAME_STRETCH_MIN };
 
 /**
  * Geometria da arte de uma moldura de perfil.
@@ -20,6 +29,9 @@ export type FrameArtTransform = {
   scale: number;
   offsetX: number;
   offsetY: number;
+  /** Proporção independente de cada eixo (1 = sem deformação). */
+  stretchX?: number;
+  stretchY?: number;
 };
 
 const UPLOAD_ROOT = path.resolve(process.cwd(), "public", "uploads");
@@ -187,9 +199,25 @@ export async function fitFrameArt(url: string): Promise<Analysis> {
 }
 
 /**
- * Gera o PNG 1200×1200 servido pelo site a partir da arte original e do
- * enquadramento atual. Salvar no estúdio sempre passa por aqui, então o que
- * aparece na prévia é exatamente o que os perfis exibem.
+ * Mede até onde a arte realmente chega. Usa uma miniatura de 256px, então é
+ * barato o bastante para rodar a cada salvamento e evita inflar o canvas por
+ * causa dos cantos transparentes.
+ */
+async function measureFrameArt(file: string, ratio: number) {
+  const width = 256;
+  const height = Math.max(1, Math.round(width * ratio));
+  const { data, info } = await sharp(file)
+    .resize({ width, height, fit: "fill", kernel: "nearest" })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return measureOpaqueArt(data, info.width, info.height);
+}
+
+/**
+ * Gera o PNG servido pelo site a partir da arte original, do enquadramento e
+ * da malha. Salvar no estúdio sempre passa por aqui, então o que aparece na
+ * prévia é exatamente o que os perfis exibem.
  */
 export async function bakeFrameArt(
   url: string,
@@ -201,11 +229,98 @@ export async function bakeFrameArt(
   if (!meta.width || !meta.height) throw new ApiError(400, "Não foi possível ler a imagem.");
 
   const scale = Math.min(6, Math.max(0.25, transform.scale));
-  const artWidth = Math.max(1, Math.round(scale * FRAME_AVATAR));
-  const artHeight = Math.max(1, Math.round((artWidth * meta.height) / meta.width));
-  const left = Math.round(FRAME_CANVAS / 2 + transform.offsetX * (FRAME_AVATAR / 100) - artWidth / 2);
-  const top = Math.round(FRAME_CANVAS / 2 + transform.offsetY * (FRAME_AVATAR / 100) - artHeight / 2);
+  const stretchX = Math.min(FRAME_STRETCH_MAX, Math.max(FRAME_STRETCH_MIN, transform.stretchX ?? 1));
+  const stretchY = Math.min(FRAME_STRETCH_MAX, Math.max(FRAME_STRETCH_MIN, transform.stretchY ?? 1));
+  const ratio = meta.height / meta.width;
+  const meshActive = stretchX !== 1 || stretchY !== 1;
 
+  const measured = await measureFrameArt(file, ratio);
+  const geometry = frameMeshGeometry({
+    scale,
+    offsetX: transform.offsetX,
+    offsetY: transform.offsetY,
+    ratio,
+    stretchX,
+    stretchY,
+    ...measured,
+  });
+
+  // O canvas é quadrado e representa `display` diâmetros de avatar. O furo
+  // continua com 600px (raio 300) em qualquer tamanho de canvas; é o site que
+  // exibe a imagem em `display * 100%` do avatar.
+  const size = Math.round(600 * geometry.display);
+  const outputSize = size % 2 === 0 ? size : size + 1;
+  const avatarPx = 600;
+
+  if (!meshActive) {
+    // Caminho histórico, sem deformação: canvas 1200 exato, sem reamostragem
+    // extra. Preserva o acabamento das molduras que já existem.
+    const artWidth = Math.max(1, Math.round(scale * avatarPx));
+    const artHeight = Math.max(1, Math.round(artWidth * ratio));
+    const left = Math.round(FRAME_CANVAS / 2 + transform.offsetX * (avatarPx / 100) - artWidth / 2);
+    const top = Math.round(FRAME_CANVAS / 2 + transform.offsetY * (avatarPx / 100) - artHeight / 2);
+    const buffer = await composeOnCanvas(file, {
+      canvas: FRAME_CANVAS,
+      artWidth,
+      artHeight,
+      left,
+      top,
+    });
+    const outputUrl = await saveFrameArt(buffer, slug);
+    return { url: outputUrl, width: FRAME_CANVAS, height: FRAME_CANVAS, display: 2 };
+  }
+
+  // Supersampling 2× em canvases normais; em zooms extremos mantém 1× para não
+  // gastar memória/tempo demais.
+  const supersample = outputSize <= 1400 ? 2 : 1;
+  const work = outputSize * supersample;
+  const ppu = avatarPx * supersample;
+  const artWidth = Math.max(1, Math.round(scale * ppu));
+  const artHeight = Math.max(1, Math.round(artWidth * ratio));
+  const left = Math.round(work / 2 + transform.offsetX * (ppu / 100) - artWidth / 2);
+  const top = Math.round(work / 2 + transform.offsetY * (ppu / 100) - artHeight / 2);
+
+  const composed = await composeOnCanvas(file, {
+    canvas: work,
+    artWidth,
+    artHeight,
+    left,
+    top,
+  });
+
+  const { data, info } = await sharp(composed)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const warped = warpFramePixels(data, info.width, {
+    center: work / 2,
+    radius: 300 * supersample,
+    stretchX,
+    stretchY,
+  });
+
+  let output = sharp(Buffer.from(warped.buffer, warped.byteOffset, warped.byteLength), {
+    raw: { width: info.width, height: info.height, channels: 4 },
+  });
+  if (supersample > 1) {
+    output = output.resize({ width: outputSize, height: outputSize, kernel: "lanczos3" });
+  }
+  const buffer = await output.png({ compressionLevel: 9 }).toBuffer();
+
+  const outputUrl = await saveFrameArt(buffer, slug);
+  return { url: outputUrl, width: outputSize, height: outputSize, display: geometry.display };
+}
+
+/**
+ * Desenha a arte (redimensionada com Lanczos) sobre um canvas transparente,
+ * recortando o que passar das bordas.
+ */
+async function composeOnCanvas(
+  file: string,
+  options: { canvas: number; artWidth: number; artHeight: number; left: number; top: number }
+) {
+  const { canvas, artWidth, artHeight, left, top } = options;
   let art = await sharp(file)
     .resize({ width: artWidth, height: artHeight, fit: "fill", kernel: "lanczos3" })
     .png()
@@ -213,8 +328,8 @@ export async function bakeFrameArt(
 
   const startX = Math.max(0, left);
   const startY = Math.max(0, top);
-  const endX = Math.min(FRAME_CANVAS, left + artWidth);
-  const endY = Math.min(FRAME_CANVAS, top + artHeight);
+  const endX = Math.min(canvas, left + artWidth);
+  const endY = Math.min(canvas, top + artHeight);
 
   const pieces: { input: Buffer; left: number; top: number }[] = [];
   if (endX > startX && endY > startY) {
@@ -232,10 +347,10 @@ export async function bakeFrameArt(
     pieces.push({ input: art, left: startX, top: startY });
   }
 
-  const buffer = await sharp({
+  return sharp({
     create: {
-      width: FRAME_CANVAS,
-      height: FRAME_CANVAS,
+      width: canvas,
+      height: canvas,
       channels: 4,
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     },
@@ -243,7 +358,4 @@ export async function bakeFrameArt(
     .composite(pieces)
     .png({ compressionLevel: 9 })
     .toBuffer();
-
-  const outputUrl = await saveFrameArt(buffer, slug);
-  return { url: outputUrl, width: FRAME_CANVAS, height: FRAME_CANVAS };
 }

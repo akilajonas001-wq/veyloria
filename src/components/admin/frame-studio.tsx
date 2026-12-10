@@ -15,6 +15,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Scaling,
   Search,
   Sparkles,
   Upload,
@@ -24,6 +25,13 @@ import { toast } from "sonner";
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
 import { uploadImage, apiFetch } from "@/lib/client";
+import {
+  FRAME_STRETCH_MAX,
+  FRAME_STRETCH_MIN,
+  frameMeshGeometry,
+  measureOpaqueArt,
+  warpFramePixels,
+} from "@/lib/frame-mesh";
 import {
   DEFAULT_FRAME_EFFECT,
   DEFAULT_FRAME_EFFECT2,
@@ -49,6 +57,9 @@ export type StudioFrame = {
   scale: number;
   offsetX: number;
   offsetY: number;
+  stretchX: number;
+  stretchY: number;
+  display: number;
   effectStyle: FrameEffectStyle;
   effectColor: string;
   effectIntensity: number;
@@ -70,6 +81,8 @@ type Draft = {
   scale: number;
   offsetX: number;
   offsetY: number;
+  stretchX: number;
+  stretchY: number;
   effectStyle: FrameEffectStyle;
   effectColor: string;
   effectIntensity: number;
@@ -88,11 +101,43 @@ const DEFAULTS = {
   scale: 2,
   offsetX: 0,
   offsetY: 0,
+  stretchX: 1,
+  stretchY: 1,
 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+const MESH_SENSITIVITY = 0.9;
+
+type ArtMeasure = {
+  ratio: number;
+  maxX: number;
+  maxY: number;
+  maxRadius: number;
+};
+
+function fallbackMeasure(): ArtMeasure {
+  return { ratio: 1, maxX: 0.5, maxY: 0.5, maxRadius: Math.SQRT1_2 };
+}
+
+/** Lê a arte num canvas pequeno para descobrir o quanto ela ocupa de verdade. */
+function measureImage(image: HTMLImageElement): ArtMeasure {
+  const width = 256;
+  const ratio = image.naturalHeight && image.naturalWidth ? image.naturalHeight / image.naturalWidth : 1;
+  const height = Math.max(1, Math.round(width * ratio));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return { ...fallbackMeasure(), ratio };
+  context.clearRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  const data = context.getImageData(0, 0, width, height).data;
+  return { ratio, ...measureOpaqueArt(data, width, height) };
+}
+
 
 function frameEffectOf(
   style: FrameEffectStyle,
@@ -132,6 +177,8 @@ function toDraft(frame: StudioFrame): Draft {
     scale: frame.scale,
     offsetX: frame.offsetX,
     offsetY: frame.offsetY,
+    stretchX: frame.stretchX,
+    stretchY: frame.stretchY,
     effectStyle: frame.effectStyle,
     effectColor: frame.effectColor,
     effectIntensity: frame.effectIntensity,
@@ -153,6 +200,8 @@ function fingerprint(draft: Draft) {
     scale: Number(draft.scale.toFixed(4)),
     offsetX: Number(draft.offsetX.toFixed(3)),
     offsetY: Number(draft.offsetY.toFixed(3)),
+    stretchX: Number(draft.stretchX.toFixed(3)),
+    stretchY: Number(draft.stretchY.toFixed(3)),
     effectStyle: draft.effectStyle,
     effectColor: draft.effectColor.toLowerCase(),
     effectIntensity: Number(draft.effectIntensity.toFixed(2)),
@@ -270,10 +319,26 @@ export function FrameStudio({
   const [saving, setSaving] = useState(false);
   const [fitting, setFitting] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [mode, setMode] = useState<"move" | "mesh">("move");
+  const [artInfo, setArtInfo] = useState<ArtMeasure | null>(null);
+  const [meshPreview, setMeshPreview] = useState<{ key: string; url: string } | null>(null);
+  const [previewFit, setPreviewFit] = useState(1);
   const [slugTouched, setSlugTouched] = useState(Boolean(initialFrames[0]));
   const fileInput = useRef<HTMLInputElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; offsetX: number; offsetY: number; size: number } | null>(null);
+  const meshDragRef = useRef<{
+    axis: "x" | "y" | "xy";
+    signX: number;
+    signY: number;
+    startX: number;
+    startY: number;
+    stretchX: number;
+    stretchY: number;
+    size: number;
+  } | null>(null);
+  const imageCache = useRef<Map<string, { image: HTMLImageElement; measure: ArtMeasure }>>(new Map());
+  const meshPreviewUrl = useRef<string | null>(null);
 
   const previewFrame = draft.sourceUrl ?? draft.previewUrl;
   const previewEffect = frameEffectOf(draft.effectStyle, draft.effectColor, draft.effectIntensity);
@@ -283,6 +348,22 @@ export function FrameStudio({
     draft.effect2Intensity,
     "#7dd3fc"
   );
+  const meshActive = draft.stretchX !== 1 || draft.stretchY !== 1;
+  const measure = artInfo ?? fallbackMeasure();
+  const meshGeometry = frameMeshGeometry({
+    scale: draft.scale,
+    offsetX: draft.offsetX,
+    offsetY: draft.offsetY,
+    ratio: measure.ratio,
+    maxX: measure.maxX,
+    maxY: measure.maxY,
+    maxRadius: measure.maxRadius,
+    stretchX: draft.stretchX,
+    stretchY: draft.stretchY,
+  });
+  const previewDisplay = meshActive ? meshGeometry.display : 2;
+  const warpedPreview = meshActive ? meshPreview?.url ?? null : null;
+  const previewImage = warpedPreview ?? previewFrame;
   const dirty = fingerprint(draft) !== savedPrint;
 
   const filtered = useMemo(() => {
@@ -306,6 +387,7 @@ export function FrameStudio({
     setDraft(next);
     setSavedPrint(fingerprint(next));
     setSlugTouched(true);
+    setMeshPreview(null);
   }
 
   function startNew() {
@@ -313,6 +395,7 @@ export function FrameStudio({
     setDraft(EMPTY_DRAFT);
     setSavedPrint(fingerprint(EMPTY_DRAFT));
     setSlugTouched(false);
+    setMeshPreview(null);
   }
 
   function revert() {
@@ -322,12 +405,14 @@ export function FrameStudio({
         const next = toDraft(frame);
         setDraft(next);
         setSavedPrint(fingerprint(next));
+        setMeshPreview(null);
         toast.success("Ajustes revertidos.");
         return;
       }
     }
     setDraft(EMPTY_DRAFT);
     setSavedPrint(fingerprint(EMPTY_DRAFT));
+    setMeshPreview(null);
   }
 
   useEffect(() => {
@@ -390,6 +475,227 @@ export function FrameStudio({
     setDragging(false);
   }
 
+  function startMeshDrag(
+    axis: "x" | "y" | "xy",
+    signX: number,
+    signY: number,
+    event: React.PointerEvent<HTMLButtonElement>
+  ) {
+    if (!previewFrame) return;
+    event.preventDefault();
+    event.stopPropagation();
+    meshDragRef.current = {
+      axis,
+      signX,
+      signY,
+      startX: event.clientX,
+      startY: event.clientY,
+      stretchX: draft.stretchX,
+      stretchY: draft.stretchY,
+      size: measureStage(),
+    };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onMeshDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = meshDragRef.current;
+    if (!drag) return;
+    const sensitivity = MESH_SENSITIVITY * (event.altKey ? 0.25 : 1);
+    const dx = ((event.clientX - drag.startX) / drag.size) * sensitivity;
+    const dy = ((event.clientY - drag.startY) / drag.size) * sensitivity;
+    const amountX = drag.signX * dx;
+    const amountY = drag.signY * dy;
+
+    let nextX = drag.stretchX;
+    let nextY = drag.stretchY;
+    const wantsX = drag.axis === "x" || drag.axis === "xy";
+    const wantsY = drag.axis === "y" || drag.axis === "xy";
+
+    if (event.shiftKey && wantsX && wantsY) {
+      const amount = Math.abs(amountX) >= Math.abs(amountY) ? amountX : amountY;
+      nextX = drag.stretchX + amount;
+      nextY = drag.stretchY + amount;
+    } else {
+      if (wantsX) nextX = drag.stretchX + amountX;
+      if (wantsY) nextY = drag.stretchY + amountY;
+    }
+
+    update({
+      stretchX: Number(clamp(nextX, FRAME_STRETCH_MIN, FRAME_STRETCH_MAX).toFixed(3)),
+      stretchY: Number(clamp(nextY, FRAME_STRETCH_MIN, FRAME_STRETCH_MAX).toFixed(3)),
+    });
+  }
+
+  function endMeshDrag() {
+    meshDragRef.current = null;
+    setDragging(false);
+  }
+
+  function resetMesh() {
+    update({ stretchX: 1, stretchY: 1 });
+  }
+
+
+  useEffect(() => {
+    if (!previewFrame) {
+      setArtInfo(null);
+      return;
+    }
+    const cached = imageCache.current.get(previewFrame);
+    setArtInfo(cached?.measure ?? null);
+    if (cached) return;
+
+    let cancelled = false;
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+      if (cancelled) return;
+      try {
+        const next = measureImage(image);
+        imageCache.current.set(previewFrame, { image, measure: next });
+        setArtInfo(next);
+      } catch {
+        setArtInfo(fallbackMeasure());
+      }
+    };
+    image.onerror = () => {
+      if (!cancelled) setArtInfo(fallbackMeasure());
+    };
+    image.src = previewFrame;
+    return () => {
+      cancelled = true;
+    };
+  }, [previewFrame]);
+
+  useEffect(() => {
+    if (!previewFrame || !meshActive) {
+      const previous = meshPreviewUrl.current;
+      meshPreviewUrl.current = null;
+      if (previous) URL.revokeObjectURL(previous);
+      setMeshPreview(null);
+      return;
+    }
+    const cached = imageCache.current.get(previewFrame);
+    if (!cached) return;
+
+    let cancelled = false;
+    const display = meshGeometry.display;
+    const size = 700;
+    let timer = 0;
+
+    const build = () => {
+      if (cancelled) return;
+      const ppu = size / display;
+      const artWidth = draft.scale * ppu;
+      const artHeight = artWidth * cached.measure.ratio;
+      const left = size / 2 + (draft.offsetX / 100) * ppu - artWidth / 2;
+      const top = size / 2 + (draft.offsetY / 100) * ppu - artHeight / 2;
+
+      const composed = document.createElement("canvas");
+      composed.width = size;
+      composed.height = size;
+      const composedContext = composed.getContext("2d", { willReadFrequently: true });
+      if (!composedContext) return;
+      composedContext.clearRect(0, 0, size, size);
+      composedContext.drawImage(cached.image, left, top, artWidth, artHeight);
+
+      let source: Uint8ClampedArray;
+      try {
+        source = composedContext.getImageData(0, 0, size, size).data;
+      } catch {
+        return;
+      }
+
+      const warped = warpFramePixels(source, size, {
+        center: size / 2,
+        radius: ppu / 2,
+        stretchX: draft.stretchX,
+        stretchY: draft.stretchY,
+      });
+
+      const output = document.createElement("canvas");
+      output.width = size;
+      output.height = size;
+      const outputContext = output.getContext("2d");
+      if (!outputContext) return;
+      const imageData = outputContext.createImageData(size, size);
+      imageData.data.set(warped);
+      outputContext.putImageData(imageData, 0, 0);
+
+      output.toBlob((blob) => {
+        if (cancelled || !blob) return;
+        const url = URL.createObjectURL(blob);
+        const previous = meshPreviewUrl.current;
+        meshPreviewUrl.current = url;
+        setMeshPreview({ key: `${previewFrame}|${draft.stretchX}|${draft.stretchY}`, url });
+        if (previous) URL.revokeObjectURL(previous);
+      }, "image/png");
+    };
+
+    // O arraste dispara muitos estados por segundo; um respiro curto evita
+    // recalcular o warp inteiro em cada pixel do mouse.
+    timer = window.setTimeout(build, 70);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    previewFrame,
+    meshActive,
+    draft.scale,
+    draft.offsetX,
+    draft.offsetY,
+    draft.stretchX,
+    draft.stretchY,
+    meshGeometry.display,
+    artInfo,
+  ]);
+
+  useEffect(
+    () => () => {
+      const previous = meshPreviewUrl.current;
+      if (previous) URL.revokeObjectURL(previous);
+    },
+    []
+  );
+
+  // A malha pode deixar a arte maior que o palco. Em vez de cortar a prévia,
+  // encolhemos o conjunto inteiro até caber — o que o fundador vê continua
+  // sendo exatamente o resultado final, só em escala menor.
+  useEffect(() => {
+    if (!previewFrame || !meshActive) {
+      setPreviewFit(1);
+      return;
+    }
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    let frame = 0;
+    const compute = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const avatar = stage.querySelector(".avatar-frame") as HTMLElement | null;
+        if (!avatar) return;
+        const unit = Math.max(avatar.offsetWidth, avatar.offsetHeight, 1);
+        const art = unit * previewDisplay;
+        if (!Number.isFinite(art) || art <= 0) return;
+        const available = Math.min(stage.clientWidth - 28, stage.clientHeight - 28);
+        const next = Math.min(1, Math.max(0.45, available / art));
+        setPreviewFit(Number(next.toFixed(4)));
+      });
+    };
+
+    compute();
+    const observer = new ResizeObserver(compute);
+    observer.observe(stage);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [previewFrame, meshActive, previewDisplay]);
+
   async function uploadArt(file?: File | null) {
     if (!file) return;
     if (file.size > 6 * 1024 * 1024) {
@@ -403,7 +709,7 @@ export function FrameStudio({
     setUploading(true);
     try {
       const { url } = await uploadImage(file, "frames");
-      update({ sourceUrl: url, previewUrl: url });
+      update({ sourceUrl: url, previewUrl: url, stretchX: 1, stretchY: 1 });
       toast.success("Arte enviada. Encaixando o furo automaticamente…");
       await autoFit(url);
     } catch (error) {
@@ -459,29 +765,34 @@ export function FrameStudio({
     }
     setSaving(true);
     try {
-      const data = await apiFetch<{ id: string; imageUrl: string }>("/api/founder/frames", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "save",
-          id: draft.id ?? undefined,
-          slug: draft.slug,
-          name: draft.name.trim(),
-          category: draft.category,
-          description: draft.description,
-          access: draft.access,
-          unlockDays: draft.access === "time" ? draft.unlockDays ?? 30 : null,
-          sourceUrl: draft.sourceUrl,
-          scale: draft.scale,
-          offsetX: draft.offsetX,
-          offsetY: draft.offsetY,
-          effectStyle: draft.effectStyle,
-          effectColor: draft.effectColor,
-          effectIntensity: draft.effectIntensity,
-          effect2Style: draft.effect2Style,
-          effect2Color: draft.effect2Color,
-          effect2Intensity: draft.effect2Intensity,
-        }),
-      });
+      const data = await apiFetch<{ id: string; imageUrl: string; display?: number }>(
+        "/api/founder/frames",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            action: "save",
+            id: draft.id ?? undefined,
+            slug: draft.slug,
+            name: draft.name.trim(),
+            category: draft.category,
+            description: draft.description,
+            access: draft.access,
+            unlockDays: draft.access === "time" ? draft.unlockDays ?? 30 : null,
+            sourceUrl: draft.sourceUrl,
+            scale: draft.scale,
+            offsetX: draft.offsetX,
+            offsetY: draft.offsetY,
+            stretchX: draft.stretchX,
+            stretchY: draft.stretchY,
+            effectStyle: draft.effectStyle,
+            effectColor: draft.effectColor,
+            effectIntensity: draft.effectIntensity,
+            effect2Style: draft.effect2Style,
+            effect2Color: draft.effect2Color,
+            effect2Intensity: draft.effect2Intensity,
+          }),
+        }
+      );
 
       const nextDraft: Draft = { ...draft, id: data.id, previewUrl: data.imageUrl };
       setDraft(nextDraft);
@@ -501,6 +812,9 @@ export function FrameStudio({
         scale: nextDraft.scale,
         offsetX: nextDraft.offsetX,
         offsetY: nextDraft.offsetY,
+        stretchX: nextDraft.stretchX,
+        stretchY: nextDraft.stretchY,
+        display: data.display ?? 2,
         effectStyle: nextDraft.effectStyle,
         effectColor: nextDraft.effectColor,
         effectIntensity: nextDraft.effectIntensity,
@@ -522,6 +836,28 @@ export function FrameStudio({
   }
 
   const scalePercent = Math.round(draft.scale * 100);
+  const handleRight = 50 + meshGeometry.halfX * 100;
+  const handleBottom = 50 + meshGeometry.halfY * 100;
+  const meshHandles: Array<{
+    key: string;
+    axis: "x" | "y" | "xy";
+    signX: number;
+    signY: number;
+    left: number;
+    top: number;
+    cursor: string;
+    label: string;
+    edge: boolean;
+  }> = [
+    { key: "top-left", axis: "xy", signX: -1, signY: -1, left: 100 - handleRight, top: 100 - handleBottom, cursor: "nwse-resize", label: "Esticar canto superior esquerdo", edge: false },
+    { key: "top", axis: "y", signX: 0, signY: -1, left: 50, top: 100 - handleBottom, cursor: "ns-resize", label: "Ajustar altura superior", edge: true },
+    { key: "top-right", axis: "xy", signX: 1, signY: -1, left: handleRight, top: 100 - handleBottom, cursor: "nesw-resize", label: "Esticar canto superior direito", edge: false },
+    { key: "right", axis: "x", signX: 1, signY: 0, left: handleRight, top: 50, cursor: "ew-resize", label: "Ajustar largura direita", edge: true },
+    { key: "bottom-right", axis: "xy", signX: 1, signY: 1, left: handleRight, top: handleBottom, cursor: "nwse-resize", label: "Esticar canto inferior direito", edge: false },
+    { key: "bottom", axis: "y", signX: 0, signY: 1, left: 50, top: handleBottom, cursor: "ns-resize", label: "Ajustar altura inferior", edge: true },
+    { key: "bottom-left", axis: "xy", signX: -1, signY: 1, left: 100 - handleRight, top: handleBottom, cursor: "nesw-resize", label: "Esticar canto inferior esquerdo", edge: false },
+    { key: "left", axis: "x", signX: -1, signY: 0, left: 100 - handleRight, top: 50, cursor: "ew-resize", label: "Ajustar largura esquerda", edge: true },
+  ];
 
   return (
     <div className="space-y-4">
@@ -592,6 +928,7 @@ export function FrameStudio({
                     src={founder.avatarUrl}
                     frameClass="frame-exclusive"
                     frameImage={frame.imageUrl}
+                    frameDisplay={frame.display}
                     frameEffect={frameEffectOf(frame.effectStyle, frame.effectColor, frame.effectIntensity)}
                     frameEffect2={frameEffectOf(
                       frame.effect2Style,
@@ -658,18 +995,38 @@ export function FrameStudio({
               <div className="relative">
                 <div
                   className={cn(
-                    "relative touch-none select-none",
-                    dragging ? "cursor-grabbing" : "cursor-grab"
+                    "relative touch-none select-none transition-transform duration-150",
+                    mode === "mesh"
+                      ? "cursor-default"
+                      : dragging
+                        ? "cursor-grabbing"
+                        : "cursor-grab"
                   )}
-                  onPointerDown={startDrag}
-                  onPointerMove={onDrag}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
+                  style={{
+                    transform: previewFit < 1 ? `scale(${previewFit})` : undefined,
+                    transformOrigin: "center",
+                  }}
+                  onPointerDown={mode === "move" ? startDrag : undefined}
+                  onPointerMove={mode === "move" ? onDrag : undefined}
+                  onPointerUp={mode === "move" ? endDrag : undefined}
+                  onPointerCancel={mode === "move" ? endDrag : undefined}
                   role="application"
-                  aria-label="Arraste para mover a moldura"
+                  aria-label={mode === "move" ? "Arraste para mover a moldura" : "Puxe os pontos para ajustar a malha"}
                   tabIndex={0}
                   onKeyDown={(event) => {
                     const step = event.shiftKey ? 2 : 0.5;
+                    if (mode === "mesh") {
+                      const meshStep = event.shiftKey ? 0.05 : 0.02;
+                      const fix = (value: number) =>
+                        Number(clamp(value, FRAME_STRETCH_MIN, FRAME_STRETCH_MAX).toFixed(3));
+                      if (event.key === "ArrowLeft") update({ stretchX: fix(draft.stretchX - meshStep) });
+                      else if (event.key === "ArrowRight") update({ stretchX: fix(draft.stretchX + meshStep) });
+                      else if (event.key === "ArrowUp") update({ stretchY: fix(draft.stretchY + meshStep) });
+                      else if (event.key === "ArrowDown") update({ stretchY: fix(draft.stretchY - meshStep) });
+                      else return;
+                      event.preventDefault();
+                      return;
+                    }
                     if (event.key === "ArrowLeft") update({ offsetX: clamp(draft.offsetX - step, -200, 200) });
                     else if (event.key === "ArrowRight") update({ offsetX: clamp(draft.offsetX + step, -200, 200) });
                     else if (event.key === "ArrowUp") update({ offsetY: clamp(draft.offsetY - step, -200, 200) });
@@ -682,8 +1039,13 @@ export function FrameStudio({
                     username={founder.username}
                     src={founder.avatarUrl}
                     frameClass="frame-exclusive"
-                    frameImage={previewFrame}
-                    frameTransform={{ scale: draft.scale, offsetX: draft.offsetX, offsetY: draft.offsetY }}
+                    frameImage={previewImage}
+                    frameDisplay={previewDisplay}
+                    frameTransform={
+                      warpedPreview
+                        ? null
+                        : { scale: draft.scale, offsetX: draft.offsetX, offsetY: draft.offsetY }
+                    }
                     frameEffect={previewEffect}
                     frameEffect2={previewEffect2}
                     position={founder.framing}
@@ -698,15 +1060,85 @@ export function FrameStudio({
                       <span className="absolute left-1/2 top-1/2 h-[200%] w-[200%] -translate-x-1/2 -translate-y-1/2 border border-white/[0.08]" />
                     </span>
                   )}
+                  {mode === "mesh" && (
+                    <span aria-hidden className="pointer-events-none absolute inset-0 z-20">
+                      <span
+                        className="absolute border border-dashed border-gold/45"
+                        style={{
+                          left: `${100 - handleRight}%`,
+                          top: `${100 - handleBottom}%`,
+                          width: `${(handleRight - 50) * 2}%`,
+                          height: `${(handleBottom - 50) * 2}%`,
+                        }}
+                      />
+                    </span>
+                  )}
+                  {mode === "mesh" &&
+                    meshHandles.map((handle) => (
+                      <button
+                        key={handle.key}
+                        type="button"
+                        aria-label={handle.label}
+                        onPointerDown={(event) =>
+                          startMeshDrag(handle.axis, handle.signX, handle.signY, event)
+                        }
+                        onPointerMove={onMeshDrag}
+                        onPointerUp={endMeshDrag}
+                        onPointerCancel={endMeshDrag}
+                        className="absolute z-30 h-7 w-7 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+                        style={{ left: `${handle.left}%`, top: `${handle.top}%`, cursor: handle.cursor }}
+                      >
+                        <span
+                          className={cn(
+                            "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[#0b0e1a] shadow-[0_0_12px_rgba(216,181,106,.75)] transition hover:scale-110",
+                            handle.edge ? "h-3.5 w-3.5 border-gold/90" : "h-3 w-3 border-gold"
+                          )}
+                        >
+                          <span className="absolute inset-1 rounded-full bg-gold/70" />
+                        </span>
+                      </button>
+                    ))}
                 </div>
               </div>
             )}
           </div>
 
           <div className="space-y-4 border-t border-white/[0.06] px-5 py-4">
-            <p className="flex items-center justify-center gap-1.5 text-[10px] text-mist/40">
-              <Move size={11} /> Arraste para mover · roda do mouse para o tamanho
-            </p>
+            <div className="flex flex-col items-center gap-2">
+              <div className="inline-flex rounded-lg border border-white/10 bg-black/20 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMode("move")}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-semibold transition",
+                    mode === "move" ? "bg-gold/15 text-gold" : "text-mist/50 hover:text-silver"
+                  )}
+                >
+                  <Move size={12} /> Mover
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("mesh")}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-semibold transition",
+                    mode === "mesh" ? "bg-gold/15 text-gold" : "text-mist/50 hover:text-silver"
+                  )}
+                >
+                  <Scaling size={12} /> Malha
+                </button>
+              </div>
+              <p className="text-center text-[10px] leading-relaxed text-mist/40">
+                {mode === "move" ? (
+                  <>
+                    <Move size={10} className="mr-1 inline" /> Arraste para mover · roda do mouse para o tamanho
+                  </>
+                ) : (
+                  <>
+                    <Scaling size={10} className="mr-1 inline" /> Arraste os cantos e bordas · Shift mantém a proporção · Alt ajusta fino
+                  </>
+                )}
+              </p>
+            </div>
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="field-label !mb-0">Tamanho da arte</span>
@@ -754,6 +1186,66 @@ export function FrameStudio({
                   className="field !py-2 !text-sm"
                 />
               </label>
+            </div>
+
+            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="field-label !mb-0 flex items-center gap-1.5">
+                  <Scaling size={12} className="text-gold/80" /> Malha da moldura
+                </span>
+                <button
+                  type="button"
+                  onClick={resetMesh}
+                  disabled={!meshActive}
+                  className="text-[10px] font-semibold text-mist/40 transition hover:text-gold disabled:opacity-30"
+                >
+                  Redefinir
+                </button>
+              </div>
+              <div className="mt-2.5 space-y-2.5">
+                <label className="block">
+                  <span className="flex items-center justify-between text-[10px] text-mist/50">
+                    Largura <span className="font-semibold text-gold">{Math.round(draft.stretchX * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={FRAME_STRETCH_MIN * 100}
+                    max={FRAME_STRETCH_MAX * 100}
+                    step={1}
+                    value={Math.round(draft.stretchX * 100)}
+                    onChange={(event) =>
+                      update({
+                        stretchX: clamp(Number(event.target.value) / 100, FRAME_STRETCH_MIN, FRAME_STRETCH_MAX),
+                      })
+                    }
+                    className="w-full accent-gold"
+                    aria-label="Largura da moldura"
+                  />
+                </label>
+                <label className="block">
+                  <span className="flex items-center justify-between text-[10px] text-mist/50">
+                    Altura <span className="font-semibold text-gold">{Math.round(draft.stretchY * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={FRAME_STRETCH_MIN * 100}
+                    max={FRAME_STRETCH_MAX * 100}
+                    step={1}
+                    value={Math.round(draft.stretchY * 100)}
+                    onChange={(event) =>
+                      update({
+                        stretchY: clamp(Number(event.target.value) / 100, FRAME_STRETCH_MIN, FRAME_STRETCH_MAX),
+                      })
+                    }
+                    className="w-full accent-gold"
+                    aria-label="Altura da moldura"
+                  />
+                </label>
+              </div>
+              <p className="mt-2 text-[10px] leading-relaxed text-mist/35">
+                O furo do avatar nunca deforma. 100% mantém a arte original; os cantos e as bordas do palco fazem o
+                mesmo ajuste com o mouse.
+              </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -808,8 +1300,13 @@ export function FrameStudio({
                       username={founder.username}
                       src={founder.avatarUrl}
                       frameClass="frame-exclusive"
-                      frameImage={previewFrame}
-                      frameTransform={{ scale: draft.scale, offsetX: draft.offsetX, offsetY: draft.offsetY }}
+                      frameImage={previewImage}
+                      frameDisplay={previewDisplay}
+                      frameTransform={
+                        warpedPreview
+                          ? null
+                          : { scale: draft.scale, offsetX: draft.offsetX, offsetY: draft.offsetY }
+                      }
                       frameEffect={previewEffect}
                       frameEffect2={previewEffect2}
                       position={founder.framing}
@@ -1018,7 +1515,13 @@ export function FrameStudio({
               <Button
                 variant="ghost"
                 onClick={() => {
-                  update({ offsetX: 0, offsetY: 0, scale: DEFAULTS.scale });
+                  update({
+                    offsetX: 0,
+                    offsetY: 0,
+                    scale: DEFAULTS.scale,
+                    stretchX: DEFAULTS.stretchX,
+                    stretchY: DEFAULTS.stretchY,
+                  });
                 }}
                 disabled={saving}
                 className="flex-1 !py-2 !text-[11px]"

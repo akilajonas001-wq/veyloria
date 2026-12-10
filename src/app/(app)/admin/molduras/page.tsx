@@ -22,6 +22,9 @@ type FrameRow = {
   art_scale: number | string;
   art_offset_x: number | string;
   art_offset_y: number | string;
+  art_stretch_x: number | string;
+  art_stretch_y: number | string;
+  art_display: number | string;
   effect_style: string | null;
   effect_color: string | null;
   effect_intensity: number | string | null;
@@ -38,6 +41,7 @@ export default async function FrameStudioPage() {
     query<FrameRow>(
       `SELECT id, slug, name, category, description, access, unlock_days,
               image_url, art_source_url, art_scale, art_offset_x, art_offset_y,
+              art_stretch_x, art_stretch_y, art_display,
               effect_style, effect_color, effect_intensity,
               effect2_style, effect2_color, effect2_intensity
          FROM frames
@@ -63,6 +67,9 @@ export default async function FrameStudioPage() {
     scale: Number(row.art_scale) || 2,
     offsetX: Number(row.art_offset_x) || 0,
     offsetY: Number(row.art_offset_y) || 0,
+    stretchX: Number(row.art_stretch_x) || 1,
+    stretchY: Number(row.art_stretch_y) || 1,
+    display: Number(row.art_display) || 2,
     effectStyle: parseFrameEffectStyle(row.effect_style),
     effectColor: row.effect_color ?? "#a78bfa",
     effectIntensity: Number(row.effect_intensity ?? 1),
