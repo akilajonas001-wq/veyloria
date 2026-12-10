@@ -109,8 +109,6 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
-const MESH_SENSITIVITY = 0.9;
-
 type ArtMeasure = {
   ratio: number;
   maxX: number;
@@ -336,6 +334,8 @@ export function FrameStudio({
     stretchX: number;
     stretchY: number;
     size: number;
+    travelX: number;
+    travelY: number;
   } | null>(null);
   const imageCache = useRef<Map<string, { image: HTMLImageElement; measure: ArtMeasure }>>(new Map());
   const meshPreviewUrl = useRef<string | null>(null);
@@ -364,6 +364,22 @@ export function FrameStudio({
   const previewDisplay = meshActive ? meshGeometry.display : 2;
   const warpedPreview = meshActive ? meshPreview?.url ?? null : null;
   const previewImage = warpedPreview ?? previewFrame;
+  // A prévia usa sempre a escala necessária para o maior esticamento possível.
+  // Assim o tamanho do palco não muda no meio do arraste e o ponto acompanha o
+  // mouse em vez de "fugir" quando a arte cresce.
+  const meshFitDisplay = frameMeshGeometry({
+    scale: draft.scale,
+    offsetX: draft.offsetX,
+    offsetY: draft.offsetY,
+    ratio: measure.ratio,
+    maxX: measure.maxX,
+    maxY: measure.maxY,
+    maxRadius: measure.maxRadius,
+    stretchX: FRAME_STRETCH_MAX,
+    stretchY: FRAME_STRETCH_MAX,
+  }).display;
+  const meshTravelX = Math.max(0.05, measure.maxX * draft.scale + Math.abs(draft.offsetX) / 100 - 0.5);
+  const meshTravelY = Math.max(0.05, measure.maxY * draft.scale + Math.abs(draft.offsetY) / 100 - 0.5);
   const dirty = fingerprint(draft) !== savedPrint;
 
   const filtered = useMemo(() => {
@@ -493,6 +509,8 @@ export function FrameStudio({
       stretchX: draft.stretchX,
       stretchY: draft.stretchY,
       size: measureStage(),
+      travelX: meshTravelX,
+      travelY: meshTravelY,
     };
     setDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -501,11 +519,13 @@ export function FrameStudio({
   function onMeshDrag(event: React.PointerEvent<HTMLButtonElement>) {
     const drag = meshDragRef.current;
     if (!drag) return;
-    const sensitivity = MESH_SENSITIVITY * (event.altKey ? 0.25 : 1);
-    const dx = ((event.clientX - drag.startX) / drag.size) * sensitivity;
-    const dy = ((event.clientY - drag.startY) / drag.size) * sensitivity;
-    const amountX = drag.signX * dx;
-    const amountY = drag.signY * dy;
+    // 1:1 com o mouse: o quanto o canto se move na tela é exatamente o quanto
+    // o esticamento desloca a borda da moldura. Alt deixa o ajuste fino.
+    const fine = event.altKey ? 0.25 : 1;
+    const dx = (event.clientX - drag.startX) * fine;
+    const dy = (event.clientY - drag.startY) * fine;
+    const amountX = drag.signX * (dx / Math.max(12, drag.travelX * drag.size));
+    const amountY = drag.signY * (dy / Math.max(12, drag.travelY * drag.size));
 
     let nextX = drag.stretchX;
     let nextY = drag.stretchY;
@@ -665,7 +685,7 @@ export function FrameStudio({
   // encolhemos o conjunto inteiro até caber — o que o fundador vê continua
   // sendo exatamente o resultado final, só em escala menor.
   useEffect(() => {
-    if (!previewFrame || !meshActive) {
+    if (!previewFrame || (!meshActive && mode !== "mesh")) {
       setPreviewFit(1);
       return;
     }
@@ -679,7 +699,7 @@ export function FrameStudio({
         const avatar = stage.querySelector(".avatar-frame") as HTMLElement | null;
         if (!avatar) return;
         const unit = Math.max(avatar.offsetWidth, avatar.offsetHeight, 1);
-        const art = unit * previewDisplay;
+        const art = unit * meshFitDisplay;
         if (!Number.isFinite(art) || art <= 0) return;
         const available = Math.min(stage.clientWidth - 28, stage.clientHeight - 28);
         const next = Math.min(1, Math.max(0.45, available / art));
@@ -694,7 +714,7 @@ export function FrameStudio({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [previewFrame, meshActive, previewDisplay]);
+  }, [previewFrame, meshActive, mode, meshFitDisplay]);
 
   async function uploadArt(file?: File | null) {
     if (!file) return;
