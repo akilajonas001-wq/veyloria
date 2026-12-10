@@ -8,6 +8,7 @@ import {
   FRAME_STRETCH_MIN,
   frameMeshGeometry,
   measureOpaqueArt,
+  type FrameMeshPin,
   warpFramePixels,
 } from "@/lib/frame-mesh";
 
@@ -32,6 +33,8 @@ export type FrameArtTransform = {
   /** Proporção independente de cada eixo (1 = sem deformação). */
   stretchX?: number;
   stretchY?: number;
+  /** Deformações livres aplicadas depois do esticamento global. */
+  pins?: FrameMeshPin[];
 };
 
 const UPLOAD_ROOT = path.resolve(process.cwd(), "public", "uploads");
@@ -48,11 +51,11 @@ export function resolveUploadPath(url: string) {
   return full;
 }
 
-export async function saveFrameArt(buffer: Buffer, slug: string) {
+export async function saveFrameArt(buffer: Buffer, slug: string, extension = "webp") {
   const dir = path.join(UPLOAD_ROOT, "frames");
   await fs.mkdir(dir, { recursive: true });
   const safeSlug = slug.replace(/[^a-z0-9-]/g, "").slice(0, 40) || "moldura";
-  const name = `${safeSlug}-${randomUUID()}.png`;
+  const name = `${safeSlug}-${randomUUID()}.${extension}`;
   await fs.writeFile(path.join(dir, name), buffer, { flag: "wx" });
   return `/uploads/frames/${name}`;
 }
@@ -231,8 +234,9 @@ export async function bakeFrameArt(
   const scale = Math.min(6, Math.max(0.25, transform.scale));
   const stretchX = Math.min(FRAME_STRETCH_MAX, Math.max(FRAME_STRETCH_MIN, transform.stretchX ?? 1));
   const stretchY = Math.min(FRAME_STRETCH_MAX, Math.max(FRAME_STRETCH_MIN, transform.stretchY ?? 1));
+  const pins = transform.pins ?? [];
   const ratio = meta.height / meta.width;
-  const meshActive = stretchX !== 1 || stretchY !== 1;
+  const meshActive = stretchX !== 1 || stretchY !== 1 || pins.length > 0;
 
   const measured = await measureFrameArt(file, ratio);
   const geometry = frameMeshGeometry({
@@ -242,6 +246,7 @@ export async function bakeFrameArt(
     ratio,
     stretchX,
     stretchY,
+    pins,
     ...measured,
   });
 
@@ -259,20 +264,22 @@ export async function bakeFrameArt(
     const artHeight = Math.max(1, Math.round(artWidth * ratio));
     const left = Math.round(FRAME_CANVAS / 2 + transform.offsetX * (avatarPx / 100) - artWidth / 2);
     const top = Math.round(FRAME_CANVAS / 2 + transform.offsetY * (avatarPx / 100) - artHeight / 2);
-    const buffer = await composeOnCanvas(file, {
+    const composed = await composeOnCanvas(file, {
       canvas: FRAME_CANVAS,
       artWidth,
       artHeight,
       left,
       top,
     });
+    // WebP com alfa reduz drasticamente o peso sem perda visível.
+    const buffer = await sharp(composed).webp({ quality: 92, alphaQuality: 100, effort: 4 }).toBuffer();
     const outputUrl = await saveFrameArt(buffer, slug);
     return { url: outputUrl, width: FRAME_CANVAS, height: FRAME_CANVAS, display: 2 };
   }
 
-  // Supersampling 2× em canvases normais; em zooms extremos mantém 1× para não
-  // gastar memória/tempo demais.
-  const supersample = outputSize <= 1400 ? 2 : 1;
+  // Supersampling 2× só em canvases pequenos; acima disso o custo quadruplica
+  // sem ganho visível no tamanho em que a moldura é exibida.
+  const supersample = outputSize <= 900 ? 2 : 1;
   const work = outputSize * supersample;
   const ppu = avatarPx * supersample;
   const artWidth = Math.max(1, Math.round(scale * ppu));
@@ -298,6 +305,7 @@ export async function bakeFrameArt(
     radius: 300 * supersample,
     stretchX,
     stretchY,
+    pins,
   });
 
   let output = sharp(Buffer.from(warped.buffer, warped.byteOffset, warped.byteLength), {
@@ -306,7 +314,7 @@ export async function bakeFrameArt(
   if (supersample > 1) {
     output = output.resize({ width: outputSize, height: outputSize, kernel: "lanczos3" });
   }
-  const buffer = await output.png({ compressionLevel: 9 }).toBuffer();
+  const buffer = await output.webp({ quality: 92, alphaQuality: 100, effort: 4 }).toBuffer();
 
   const outputUrl = await saveFrameArt(buffer, slug);
   return { url: outputUrl, width: outputSize, height: outputSize, display: geometry.display };
@@ -356,6 +364,6 @@ async function composeOnCanvas(
     },
   })
     .composite(pieces)
-    .png({ compressionLevel: 9 })
+    .png({ compressionLevel: 3 })
     .toBuffer();
 }

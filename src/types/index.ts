@@ -22,6 +22,13 @@ export interface AuthUser {
   frame_css_class: string | null;
   frame_image_url: string | null;
   frame_name: string | null;
+  frame_display: number | string | null;
+  frame_effect_style: string | null;
+  frame_effect_color: string | null;
+  frame_effect_intensity: number | string | null;
+  frame_effect2_style: string | null;
+  frame_effect2_color: string | null;
+  frame_effect2_intensity: number | string | null;
   presence_status: "online" | "away" | "invisible";
   online_privacy: "all" | "friends" | "nobody";
   theme: "dark" | "light";

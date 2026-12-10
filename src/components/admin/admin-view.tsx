@@ -509,7 +509,7 @@ export function AdminView({
             <div className="space-y-2">
               {filteredUsers.map((user) => (
                 <article key={user.id} className="soft-panel flex flex-wrap items-center gap-3 p-3.5">
-                  <Avatar username={user.username} src={user.avatar_url} frameClass={user.frame_css_class} frameImage={user.frame_image_url} position={user.avatar_framing} size="sm" />
+                  <Avatar reserve="right" username={user.username} src={user.avatar_url} frameClass={user.frame_css_class} frameImage={user.frame_image_url} position={user.avatar_framing} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={`/profile/${user.username}`} className="truncate text-xs font-semibold text-silver hover:text-violet-200">#{user.username}</Link>

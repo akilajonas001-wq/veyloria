@@ -265,6 +265,7 @@ export function SettingsView({
               <section className="soft-panel p-5 sm:p-6">
                 <div className="mb-4 flex items-center gap-3">
                   <Avatar
+                    reserve="right"
                     username={profile.username}
                     src={profile.avatar_url}
                     frameClass={profile.frame_css_class}
@@ -455,6 +456,7 @@ export function SettingsView({
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-violet-500/[0.08] to-transparent" />
                 <div className="relative flex flex-wrap items-center gap-4">
                   <Avatar
+                    reserve="right"
                     username={profile.username}
                     src={profile.avatar_url}
                     frameClass={profile.frame_css_class}

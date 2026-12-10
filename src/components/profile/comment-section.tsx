@@ -196,6 +196,7 @@ export function CommentSection({
                 <div className="flex gap-3">
                   <a href={`/profile/${comment.username}`} className="shrink-0">
                     <Avatar
+                      reserve="right"
                       username={comment.username}
                       src={comment.avatar_url}
                       frameClass={comment.frame_css_class}

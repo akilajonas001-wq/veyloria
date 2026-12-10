@@ -248,7 +248,7 @@ export function NotificationsView({ notifications: initial, isStaff }: { notific
                 <div className="flex items-start gap-3 p-3.5 pr-11">
                   {notification.actor_username ? (
                     <Link href={`/profile/${notification.actor_username}`} className="shrink-0">
-                      <Avatar username={notification.actor_username} src={notification.actor_avatar} size="md" />
+                      <Avatar reserve="right" username={notification.actor_username} src={notification.actor_avatar} size="md" />
                     </Link>
                   ) : (
                     <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.035] text-violet-200/70">

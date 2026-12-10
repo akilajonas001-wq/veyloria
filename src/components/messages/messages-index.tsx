@@ -213,6 +213,7 @@ export function MessagesIndex({ conversations }: { conversations: ConversationIt
                   </span>
                 ) : (
                   <Avatar
+                    reserve="right"
                     username={conversation.other_username ?? "Viajante"}
                     src={conversation.other_avatar}
                     frameClass={conversation.other_frame_css_class}

@@ -155,6 +155,7 @@ export function FrameGrants({
                     </span>
                   ) : (
                     <Avatar
+                      reserve="right"
                       username={targetUsername}
                       src={avatarUrl}
                       frameClass={frame.css_class}

@@ -573,6 +573,7 @@ export function ConversationView({
           >
             <Link href={`/profile/${member.username}`} className="shrink-0">
               <Avatar
+                reserve="right"
                 username={member.username}
                 src={member.avatar_url}
                 frameClass={member.frame_css_class}
@@ -704,6 +705,7 @@ export function ConversationView({
           ) : other ? (
             <Link href={`/profile/${other.username}`} className="shrink-0">
               <Avatar
+                reserve="right"
                 username={other.username}
                 src={other.avatar_url}
                 frameClass={other.frame_css_class}
@@ -801,6 +803,7 @@ export function ConversationView({
                     <div className="w-9 shrink-0">
                       {(grouped === false || !grouped) && (
                         <Avatar
+                          reserve="right"
                           username={message.username}
                           src={message.avatar_url}
                           frameClass={message.frame_css_class}

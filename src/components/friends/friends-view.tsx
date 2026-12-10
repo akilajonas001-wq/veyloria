@@ -153,6 +153,7 @@ export function FriendsView({
               <article key={friend.friendship_id} className="soft-panel flex items-start gap-3 p-4">
                 <Link href={`/profile/${friend.username}`} className="shrink-0">
                   <Avatar
+                    reserve="right"
                     username={friend.username}
                     src={friend.avatar_url}
                     frameClass={friend.frame_css_class}
@@ -211,6 +212,7 @@ export function FriendsView({
                   <article key={request.friendship_id} className="soft-panel flex items-center gap-3 p-3.5">
                     <Link href={`/profile/${request.username}`} className="shrink-0">
                       <Avatar
+                        reserve="right"
                         username={request.username}
                         src={request.avatar_url}
                         frameClass={request.frame_css_class}
@@ -257,7 +259,7 @@ export function FriendsView({
                 {outgoing.map((request) => (
                   <article key={request.friendship_id} className="soft-panel flex items-center gap-3 p-3.5">
                     <Link href={`/profile/${request.username}`} className="shrink-0">
-                      <Avatar username={request.username} src={request.avatar_url} frameClass={request.frame_css_class} frameImage={request.frame_image_url} position={request.avatar_framing} presence={request.presence} size="sm" />
+                      <Avatar reserve="right" username={request.username} src={request.avatar_url} frameClass={request.frame_css_class} frameImage={request.frame_image_url} position={request.avatar_framing} presence={request.presence} size="sm" />
                     </Link>
                     <div className="min-w-0 flex-1">
                       <Link href={`/profile/${request.username}`} className="block truncate text-xs font-semibold text-silver hover:text-violet-200">#{request.username}</Link>
@@ -285,7 +287,7 @@ export function FriendsView({
           <div className="space-y-2">
             {blocked.map((entry) => (
               <article key={entry.id} className="soft-panel flex items-center gap-3 p-3.5">
-                <Avatar username={entry.username} src={entry.avatar_url} frameClass={entry.frame_css_class} frameImage={entry.frame_image_url} position={entry.avatar_framing} size="sm" />
+                <Avatar reserve="right" username={entry.username} src={entry.avatar_url} frameClass={entry.frame_css_class} frameImage={entry.frame_image_url} position={entry.avatar_framing} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-silver/80">#{entry.username}</p>
                   <p className="text-[10px] text-mist/35">Bloqueado {timeAgo(entry.since)}</p>

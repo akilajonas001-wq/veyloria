@@ -13,6 +13,28 @@ const SIZES = {
   editor: "h-40 w-40 text-5xl sm:h-56 sm:w-56 md:h-72 md:w-72",
 };
 
+/** Tamanho aproximado em px de cada avatar, usado para o srcset responsivo. */
+const SIZE_PX: Record<keyof typeof SIZES, number> = {
+  xs: 28,
+  sm: 36,
+  md: 48,
+  lg: 74,
+  xl: 112,
+  "2xl": 144,
+  profile: 176,
+  editor: 288,
+};
+
+/** Larguras geradas sob demanda por /api/frame-image. */
+const FRAME_WIDTHS = [96, 128, 160, 192, 224, 288, 384, 512, 768, 1024];
+
+function frameSrcSet(url: string) {
+  if (!url.startsWith("/uploads/frames/")) return undefined;
+  return FRAME_WIDTHS.map(
+    (width) => `/api/frame-image?src=${encodeURIComponent(url)}&w=${width} ${width}w`
+  ).join(", ");
+}
+
 const SMALL_SIZES = new Set<keyof typeof SIZES>(["xs", "sm"]);
 const LARGE_SIZES = new Set<keyof typeof SIZES>(["xl", "2xl", "profile", "editor"]);
 
@@ -31,6 +53,9 @@ export function Avatar({
   className,
   presence,
   position,
+  reserve = "none",
+  still = false,
+  priority = false,
 }: {
   username: string;
   src?: string | null;
@@ -64,6 +89,15 @@ export function Avatar({
   className?: string;
   presence?: string | null;
   position?: { x: number; y: number; zoom: number } | null;
+  /**
+   * Cria espaço de layout para a arte/efeitos não cobrirem vizinhos. A margem
+   * é calculada a partir do `--frame-display` real da moldura equipada.
+   */
+  reserve?: "none" | "left" | "right" | "both";
+  /** Congela as animações (miniaturas e listas do estúdio). */
+  still?: boolean;
+  /** Carrega a arte imediatamente, sem lazy (cabeçalho). */
+  priority?: boolean;
 }) {
   const display = frameDisplay && frameDisplay > 0 ? frameDisplay : 2;
   const meshVars = frameDisplay
@@ -101,6 +135,9 @@ export function Avatar({
         frameClass,
         effectStyle && `frame-fx-style-${effectStyle}`,
         effectStyle2 && `frame-fx2-style-${effectStyle2}`,
+        `frame-size-${size}`,
+        reserve !== "none" && `frame-reserve-${reserve}`,
+        still && "frame-fx-still",
         SMALL_SIZES.has(size) && "frame-fx-sm",
         LARGE_SIZES.has(size) && "frame-fx-lg",
         className
@@ -155,6 +192,11 @@ export function Avatar({
             alt=""
             aria-hidden="true"
             className="avatar-frame-image pointer-events-none absolute inset-[-14%] h-[128%] w-[128%] object-contain"
+            srcSet={frameSrcSet(frameImage)}
+            sizes={`${Math.round(SIZE_PX[size] * display)}px`}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
+            decoding="async"
           />
         ))}
       {presence && (

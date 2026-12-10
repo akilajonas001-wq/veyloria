@@ -30,7 +30,7 @@ import { FrameGrants } from "@/components/profile/frame-grants";
 import { SheetManager, type SheetItem } from "@/components/profile/sheet-manager";
 import { EmptyState } from "@/components/ui/empty-state";
 import { accentTextStyle, hexToRgba, resolveProfileAccent } from "@/lib/profile-color";
-import { canViewFrameGroup, frameGroupOf, frameUnlockState } from "@/lib/frames";
+import { canViewFrameGroup, frameGroupOf, frameUnlockState, parseFrameEffectStyle } from "@/lib/frames";
 import { formatDate, getPresenceLabel, isAdminRole, isStaffRole, timeAgo } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -58,9 +58,28 @@ type ProfileRow = {
   frame_css_class: string | null;
   frame_image_url: string | null;
   frame_name: string | null;
+  frame_display: number | string | null;
+  frame_effect_style: string | null;
+  frame_effect_color: string | null;
+  frame_effect_intensity: number | string | null;
+  frame_effect2_style: string | null;
+  frame_effect2_color: string | null;
+  frame_effect2_intensity: number | string | null;
   equipped_cover_frame_id: string | null;
   cover_frame_css_class: string | null;
   cover_frame_name: string | null;
+  cover_frame_scale: number | string | null;
+  cover_frame_offset_x: number | string | null;
+  cover_frame_offset_y: number | string | null;
+  cover_frame_stretch_x: number | string | null;
+  cover_frame_stretch_y: number | string | null;
+  cover_frame_color: string | null;
+  cover_frame_effect_style: string | null;
+  cover_frame_effect_color: string | null;
+  cover_frame_effect_intensity: number | string | null;
+  cover_frame_effect2_style: string | null;
+  cover_frame_effect2_color: string | null;
+  cover_frame_effect2_intensity: number | string | null;
   presence: string;
   friend_requests_privacy: string;
   dm_privacy: string;
@@ -80,7 +99,19 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
             p.rpg_name, p.status_text, p.bio, p.avatar_url, p.avatar_framing,
             p.cover_url, p.cover_position, p.accent_color, p.equipped_frame_id,
             f.css_class AS frame_css_class, f.image_url AS frame_image_url, f.name AS frame_name,
+            f.art_display AS frame_display,
+            f.effect_style AS frame_effect_style, f.effect_color AS frame_effect_color,
+            f.effect_intensity AS frame_effect_intensity,
+            f.effect2_style AS frame_effect2_style, f.effect2_color AS frame_effect2_color,
+            f.effect2_intensity AS frame_effect2_intensity,
             p.equipped_cover_frame_id, cf.css_class AS cover_frame_css_class, cf.name AS cover_frame_name,
+            cf.cover_scale AS cover_frame_scale, cf.cover_offset_x AS cover_frame_offset_x,
+            cf.cover_offset_y AS cover_frame_offset_y, cf.cover_stretch_x AS cover_frame_stretch_x,
+            cf.cover_stretch_y AS cover_frame_stretch_y, cf.cover_color AS cover_frame_color,
+            cf.effect_style AS cover_frame_effect_style, cf.effect_color AS cover_frame_effect_color,
+            cf.effect_intensity AS cover_frame_effect_intensity,
+            cf.effect2_style AS cover_frame_effect2_style, cf.effect2_color AS cover_frame_effect2_color,
+            cf.effect2_intensity AS cover_frame_effect2_intensity,
             ${presenceExpr("u", "us")} AS presence,
             us.friend_requests_privacy, us.dm_privacy, us.comments_privacy,
             us.friends_list_privacy, us.online_privacy, us.profile_details_privacy,
@@ -461,6 +492,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                 className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.015] p-2.5 transition hover:border-violet-300/20 hover:bg-white/[0.035]"
               >
                 <Avatar
+                  reserve="right"
                   username={friendRow.username}
                   src={friendRow.avatar_url}
                   frameClass={friendRow.frame_css_class}
@@ -533,7 +565,39 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
               </div>
             </div>
 
-            <CoverFrameStage cssClass={profile.cover_frame_css_class} />
+            <CoverFrameStage
+              cssClass={profile.cover_frame_css_class}
+              color={profile.cover_frame_color}
+              transform={
+                profile.cover_frame_css_class
+                  ? {
+                      scale: Number(profile.cover_frame_scale) || 1,
+                      offsetX: Number(profile.cover_frame_offset_x) || 0,
+                      offsetY: Number(profile.cover_frame_offset_y) || 0,
+                      stretchX: Number(profile.cover_frame_stretch_x) || 1,
+                      stretchY: Number(profile.cover_frame_stretch_y) || 1,
+                    }
+                  : null
+              }
+              effect={
+                profile.cover_frame_effect_style && profile.cover_frame_effect_style !== "none"
+                  ? {
+                      style: parseFrameEffectStyle(profile.cover_frame_effect_style),
+                      color: profile.cover_frame_effect_color ?? "#a78bfa",
+                      intensity: Number(profile.cover_frame_effect_intensity ?? 1),
+                    }
+                  : null
+              }
+              effect2={
+                profile.cover_frame_effect2_style && profile.cover_frame_effect2_style !== "none"
+                  ? {
+                      style: parseFrameEffectStyle(profile.cover_frame_effect2_style),
+                      color: profile.cover_frame_effect2_color ?? "#7dd3fc",
+                      intensity: Number(profile.cover_frame_effect2_intensity ?? 1),
+                    }
+                  : null
+              }
+            />
 
             {/* Retrato ancorado na borda inferior esquerda: metade sobre a capa, metade sobre o cartão de identidade. */}
             <div className="absolute -bottom-16 left-14 z-20 flex md:-bottom-20 md:left-12">
@@ -547,6 +611,25 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                 src={profile.avatar_url}
                 frameClass={profile.frame_css_class}
                 frameImage={profile.frame_image_url}
+                frameDisplay={Number(profile.frame_display) || 2}
+                frameEffect={
+                  profile.frame_effect_style && profile.frame_effect_style !== "none"
+                    ? {
+                        style: parseFrameEffectStyle(profile.frame_effect_style),
+                        color: profile.frame_effect_color ?? "#a78bfa",
+                        intensity: Number(profile.frame_effect_intensity ?? 1),
+                      }
+                    : null
+                }
+                frameEffect2={
+                  profile.frame_effect2_style && profile.frame_effect2_style !== "none"
+                    ? {
+                        style: parseFrameEffectStyle(profile.frame_effect2_style),
+                        color: profile.frame_effect2_color ?? "#7dd3fc",
+                        intensity: Number(profile.frame_effect2_intensity ?? 1),
+                      }
+                    : null
+                }
                 position={profile.avatar_framing}
                 size="profile"
                 className="drop-shadow-[0_26px_48px_rgba(0,0,0,.82)]"

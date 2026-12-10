@@ -66,6 +66,11 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
             p.rpg_name, p.status_text, p.bio, p.avatar_url, p.avatar_framing, p.cover_url,
             p.cover_position, p.equipped_frame_id,
             f.css_class AS frame_css_class, f.image_url AS frame_image_url, f.name AS frame_name,
+            f.art_display AS frame_display,
+            f.effect_style AS frame_effect_style, f.effect_color AS frame_effect_color,
+            f.effect_intensity AS frame_effect_intensity,
+            f.effect2_style AS frame_effect2_style, f.effect2_color AS frame_effect2_color,
+            f.effect2_intensity AS frame_effect2_intensity,
             us.presence_status, us.online_privacy, us.theme, us.reduced_motion, us.interface_scale
        FROM sessions s
        JOIN users u ON u.id = s.user_id

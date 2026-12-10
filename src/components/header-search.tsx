@@ -264,6 +264,7 @@ export function HeaderSearch({ onNavigate }: { onNavigate?: () => void }) {
                     className="absolute inset-0 z-0 rounded-xl focus:outline-none"
                   />
                   <Avatar
+                    reserve="right"
                     username={result.username}
                     src={result.avatar_url}
                     frameClass={result.frame_css_class}

@@ -237,6 +237,7 @@ export function FrameInventory({
                           frameImage={frame.image_url}
                           position={framing}
                           size="lg"
+                          className={frame.image_url ? "frame-inventory-avatar" : undefined}
                         />
                       ) : (
                         <CoverFramePreview

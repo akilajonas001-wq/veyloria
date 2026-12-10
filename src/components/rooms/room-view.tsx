@@ -1291,6 +1291,7 @@ export function RoomView({
       <div key={member.id} className="group flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-white/[0.035]">
         <Link href={`/profile/${member.username}`} className="shrink-0">
           <Avatar
+            reserve="right"
             username={member.username}
             src={member.avatar_url}
             frameClass={member.frame_css_class}
@@ -1425,7 +1426,7 @@ export function RoomView({
             {moderation.joinRequests.map((request) => (
               <div key={request.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5">
                 <div className="flex items-center gap-2">
-                  <Avatar username={request.username} src={request.avatar_url} size="xs" />
+                  <Avatar reserve="right" username={request.username} src={request.avatar_url} size="xs" />
                   <div className="min-w-0 flex-1">
                     <Link href={`/profile/${request.username}`} className="block truncate text-[11px] font-semibold text-silver/85 hover:text-violet-200">
                       #{request.username}
@@ -1668,6 +1669,7 @@ export function RoomView({
                       className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-white/[0.03]"
                     >
                       <Avatar
+                        reserve="right"
                         username={head.username}
                         src={member?.avatar_url ?? head.avatar_url}
                         frameClass={member?.frame_css_class}
@@ -2107,6 +2109,7 @@ export function RoomView({
                       <div className="w-9 shrink-0">
                         {!grouped && (
                           <Avatar
+                            reserve="right"
                             username={message.username}
                             src={message.avatar_url}
                             frameClass={message.frame_css_class}
@@ -3095,6 +3098,7 @@ export function RoomView({
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
               <Avatar
+                reserve="right"
                 username={sheetDetail.username}
                 src={sheetDetailMember?.avatar_url ?? sheetDetail.avatar_url}
                 frameClass={sheetDetailMember?.frame_css_class}

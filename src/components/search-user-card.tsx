@@ -42,6 +42,7 @@ export function SearchUserCard({ user, titles }: { user: SearchUser; titles: Sty
     <article className="soft-panel flex items-start gap-3 p-4">
       <Link href={`/profile/${user.username}`} className="shrink-0">
         <Avatar
+          reserve="right"
           username={user.username}
           src={user.avatar_url}
           frameClass={user.frame_css_class}

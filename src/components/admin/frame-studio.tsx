@@ -10,27 +10,37 @@ import {
   Frame as FrameIcon,
   ImagePlus,
   Info,
+  Layers,
   Loader2,
   Move,
   Plus,
+  Redo2,
   RotateCcw,
   Save,
   Scaling,
   Search,
   Sparkles,
+  Trash2,
+  Undo2,
   Upload,
   Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/avatar";
+import { CoverFrameStage } from "@/components/profile/cover-frame-stage";
 import { Button } from "@/components/ui/button";
 import { uploadImage, apiFetch } from "@/lib/client";
 import {
+  FRAME_PIN_DELTA_MAX,
+  FRAME_PIN_RADIUS_MAX,
+  FRAME_PIN_RADIUS_MIN,
   FRAME_STRETCH_MAX,
   FRAME_STRETCH_MIN,
   frameMeshGeometry,
+  frameWarpGrid,
   measureOpaqueArt,
-  warpFramePixels,
+  meshIsActive,
+  type FrameMeshPin,
 } from "@/lib/frame-mesh";
 import {
   DEFAULT_FRAME_EFFECT,
@@ -44,22 +54,33 @@ import {
 import { FRAME_CATEGORIES } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 
+export type StudioKind = "profile" | "cover";
+
 export type StudioFrame = {
   id: string;
   slug: string;
+  kind: StudioKind;
+  cssClass: string;
   name: string;
   category: string;
   description: string | null;
   access: FrameAccess;
   unlockDays: number | null;
-  imageUrl: string;
+  imageUrl: string | null;
   sourceUrl: string | null;
   scale: number;
   offsetX: number;
   offsetY: number;
   stretchX: number;
   stretchY: number;
+  pins: FrameMeshPin[];
   display: number;
+  coverScale: number;
+  coverOffsetX: number;
+  coverOffsetY: number;
+  coverStretchX: number;
+  coverStretchY: number;
+  coverColor: string | null;
   effectStyle: FrameEffectStyle;
   effectColor: string;
   effectIntensity: number;
@@ -71,6 +92,8 @@ export type StudioFrame = {
 type Draft = {
   id: string | null;
   slug: string;
+  kind: StudioKind;
+  cssClass: string;
   name: string;
   category: string;
   description: string;
@@ -83,6 +106,13 @@ type Draft = {
   offsetY: number;
   stretchX: number;
   stretchY: number;
+  pins: FrameMeshPin[];
+  coverScale: number;
+  coverOffsetX: number;
+  coverOffsetY: number;
+  coverStretchX: number;
+  coverStretchY: number;
+  coverColor: string | null;
   effectStyle: FrameEffectStyle;
   effectColor: string;
   effectIntensity: number;
@@ -92,6 +122,22 @@ type Draft = {
 };
 
 const ACCESS_OPTIONS: FrameAccess[] = ["free", "time", "staff", "founder", "grant"];
+
+const COVER_STYLES = [
+  { value: "cover-frame", label: "Clássica (dourada)" },
+  { value: "cover-frame-bruma", label: "Bruma" },
+  { value: "cover-frame-aurora", label: "Aurora boreal" },
+  { value: "cover-frame-brasa", label: "Brasa" },
+  { value: "cover-frame-mare", label: "Maré de prata" },
+  { value: "cover-frame-selva", label: "Bosque" },
+  { value: "cover-frame-estelar", label: "Céu estelar" },
+  { value: "cover-frame-brasao", label: "Brasão" },
+  { value: "cover-frame-custodia", label: "Custódia" },
+  { value: "cover-frame-trono", label: "Trono" },
+  { value: "cover-frame-solar", label: "Coroa solar" },
+  { value: "cover-frame-vazio", label: "Véu do vazio" },
+  { value: "cover-frame-chuva", label: "Chuva" },
+] as const;
 
 // Cada célula reserva o espaço total da moldura (200% do avatar) para as
 // prévias de tamanho real não se sobreporem.
@@ -105,6 +151,17 @@ const DEFAULTS = {
   stretchY: 1,
 };
 
+const COVER_DEFAULTS = {
+  coverScale: 1,
+  coverOffsetX: 0,
+  coverOffsetY: 0,
+  coverStretchX: 1,
+  coverStretchY: 1,
+};
+
+const PIN_DEFAULT_RADIUS = 0.34;
+const PREVIEW_WARP_SIZE = 700;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -114,6 +171,12 @@ type ArtMeasure = {
   maxX: number;
   maxY: number;
   maxRadius: number;
+};
+
+type MeshSnapshot = {
+  stretchX: number;
+  stretchY: number;
+  pins: FrameMeshPin[];
 };
 
 function fallbackMeasure(): ArtMeasure {
@@ -165,6 +228,8 @@ function toDraft(frame: StudioFrame): Draft {
   return {
     id: frame.id,
     slug: frame.slug,
+    kind: frame.kind,
+    cssClass: frame.cssClass,
     name: frame.name,
     category: frame.category,
     description: frame.description ?? "",
@@ -177,6 +242,13 @@ function toDraft(frame: StudioFrame): Draft {
     offsetY: frame.offsetY,
     stretchX: frame.stretchX,
     stretchY: frame.stretchY,
+    pins: frame.pins.map((pin) => ({ ...pin })),
+    coverScale: frame.coverScale,
+    coverOffsetX: frame.coverOffsetX,
+    coverOffsetY: frame.coverOffsetY,
+    coverStretchX: frame.coverStretchX,
+    coverStretchY: frame.coverStretchY,
+    coverColor: frame.coverColor,
     effectStyle: frame.effectStyle,
     effectColor: frame.effectColor,
     effectIntensity: frame.effectIntensity,
@@ -186,9 +258,19 @@ function toDraft(frame: StudioFrame): Draft {
   };
 }
 
+function pinsKey(pins: FrameMeshPin[]) {
+  return pins
+    .map((pin) =>
+      [pin.x, pin.y, pin.dx, pin.dy, pin.r].map((value) => Number(value.toFixed(3))).join(",")
+    )
+    .join(";");
+}
+
 function fingerprint(draft: Draft) {
   return JSON.stringify({
     slug: draft.slug,
+    kind: draft.kind,
+    cssClass: draft.cssClass,
     name: draft.name,
     category: draft.category,
     description: draft.description,
@@ -200,6 +282,13 @@ function fingerprint(draft: Draft) {
     offsetY: Number(draft.offsetY.toFixed(3)),
     stretchX: Number(draft.stretchX.toFixed(3)),
     stretchY: Number(draft.stretchY.toFixed(3)),
+    pins: pinsKey(draft.pins),
+    coverScale: Number(draft.coverScale.toFixed(3)),
+    coverOffsetX: Number(draft.coverOffsetX.toFixed(2)),
+    coverOffsetY: Number(draft.coverOffsetY.toFixed(2)),
+    coverStretchX: Number(draft.coverStretchX.toFixed(3)),
+    coverStretchY: Number(draft.coverStretchY.toFixed(3)),
+    coverColor: draft.coverColor?.toLowerCase() ?? null,
     effectStyle: draft.effectStyle,
     effectColor: draft.effectColor.toLowerCase(),
     effectIntensity: Number(draft.effectIntensity.toFixed(2)),
@@ -209,24 +298,31 @@ function fingerprint(draft: Draft) {
   });
 }
 
-const EMPTY_DRAFT: Draft = {
-  id: null,
-  slug: "",
-  name: "",
-  category: "Exclusivas",
-  description: "",
-  access: "founder",
-  unlockDays: 30,
-  sourceUrl: null,
-  previewUrl: null,
-  ...DEFAULTS,
-  effectStyle: DEFAULT_FRAME_EFFECT.style,
-  effectColor: DEFAULT_FRAME_EFFECT.color,
-  effectIntensity: DEFAULT_FRAME_EFFECT.intensity,
-  effect2Style: DEFAULT_FRAME_EFFECT2.style,
-  effect2Color: DEFAULT_FRAME_EFFECT2.color,
-  effect2Intensity: DEFAULT_FRAME_EFFECT2.intensity,
-};
+function emptyDraft(kind: StudioKind = "profile"): Draft {
+  return {
+    id: null,
+    slug: "",
+    kind,
+    cssClass: kind === "cover" ? "cover-frame" : "",
+    name: "",
+    category: kind === "cover" ? "Místicas" : "Exclusivas",
+    description: "",
+    access: kind === "cover" ? "free" : "founder",
+    unlockDays: 30,
+    sourceUrl: null,
+    previewUrl: null,
+    ...DEFAULTS,
+    ...COVER_DEFAULTS,
+    pins: [],
+    coverColor: null,
+    effectStyle: kind === "cover" ? "none" : DEFAULT_FRAME_EFFECT.style,
+    effectColor: DEFAULT_FRAME_EFFECT.color,
+    effectIntensity: DEFAULT_FRAME_EFFECT.intensity,
+    effect2Style: DEFAULT_FRAME_EFFECT2.style,
+    effect2Color: DEFAULT_FRAME_EFFECT2.color,
+    effect2Intensity: DEFAULT_FRAME_EFFECT2.intensity,
+  };
+}
 
 function EffectControls({
   label,
@@ -300,21 +396,79 @@ function EffectControls({
   );
 }
 
+function CoverPreview({
+  cssClass,
+  effect,
+  effect2,
+  transform,
+  color,
+  coverUrl,
+}: {
+  cssClass: string;
+  effect: { style: FrameEffectStyle; color: string; intensity: number } | null;
+  effect2: { style: FrameEffectStyle; color: string; intensity: number } | null;
+  transform: {
+    scale: number;
+    offsetX: number;
+    offsetY: number;
+    stretchX: number;
+    stretchY: number;
+  };
+  color: string | null;
+  coverUrl: string | null;
+}) {
+  return (
+    <div className="cover-stage relative h-44 w-full overflow-hidden rounded-[1.8rem] border border-white/10 bg-[#0b1020] sm:h-60">
+      {coverUrl ? (
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url(${coverUrl})` }}
+        />
+      ) : (
+        <div className="absolute inset-0 bg-gradient-to-br from-[#2a2154] via-[#111731] to-[#070b16]" />
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070a14]/70 via-transparent to-transparent" />
+      <CoverFrameStage
+        cssClass={cssClass}
+        effect={effect}
+        effect2={effect2}
+        transform={transform}
+        color={color}
+      />
+    </div>
+  );
+}
+
+function CoverThumb({ cssClass }: { cssClass: string }) {
+  return (
+    <span className="relative block h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#0b1020]">
+      <span className="absolute inset-0 bg-gradient-to-br from-[#2a2154] via-[#111731] to-[#080d18]" />
+      <span className={cn("cover-frame", cssClass)} aria-hidden />
+    </span>
+  );
+}
+
 export function FrameStudio({
   initialFrames,
   founder,
 }: {
   initialFrames: StudioFrame[];
-  founder: { username: string; avatarUrl: string | null; framing: { x: number; y: number; zoom: number } | null };
+  founder: {
+    username: string;
+    avatarUrl: string | null;
+    coverUrl: string | null;
+    framing: { x: number; y: number; zoom: number } | null;
+  };
 }) {
   const router = useRouter();
   const [frames, setFrames] = useState(initialFrames);
   const [query, setQuery] = useState("");
-  const [draft, setDraft] = useState<Draft>(initialFrames[0] ? toDraft(initialFrames[0]) : EMPTY_DRAFT);
-  const [savedPrint, setSavedPrint] = useState(initialFrames[0] ? fingerprint(toDraft(initialFrames[0])) : fingerprint(EMPTY_DRAFT));
+  const [draft, setDraft] = useState<Draft>(initialFrames[0] ? toDraft(initialFrames[0]) : emptyDraft("profile"));
+  const [savedPrint, setSavedPrint] = useState(initialFrames[0] ? fingerprint(toDraft(initialFrames[0])) : fingerprint(emptyDraft("profile")));
   const [guide, setGuide] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [fitting, setFitting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [mode, setMode] = useState<"move" | "mesh">("move");
@@ -322,6 +476,9 @@ export function FrameStudio({
   const [meshPreview, setMeshPreview] = useState<{ key: string; url: string } | null>(null);
   const [previewFit, setPreviewFit] = useState(1);
   const [slugTouched, setSlugTouched] = useState(Boolean(initialFrames[0]));
+  const [selectedPin, setSelectedPin] = useState<number | null>(null);
+  const [pinRadius, setPinRadius] = useState(PIN_DEFAULT_RADIUS);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; offsetX: number; offsetY: number; size: number } | null>(null);
@@ -337,10 +494,29 @@ export function FrameStudio({
     travelX: number;
     travelY: number;
   } | null>(null);
+  const pinDragRef = useRef<{
+    index: number;
+    startX: number;
+    startY: number;
+    baseDx: number;
+    baseDy: number;
+    size: number;
+    created: boolean;
+  } | null>(null);
   const imageCache = useRef<Map<string, { image: HTMLImageElement; measure: ArtMeasure }>>(new Map());
   const meshPreviewUrl = useRef<string | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+  const jobIdRef = useRef(0);
+  const sentSourceRef = useRef<string | null>(null);
+  const sourceCacheRef = useRef<{ key: string; data: Uint8ClampedArray } | null>(null);
+  const draftRef = useRef(draft);
+  const meshHistory = useRef<{ stack: MeshSnapshot[]; index: number }>({ stack: [], index: -1 });
 
-  const previewFrame = draft.sourceUrl ?? draft.previewUrl;
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const previewFrame = draft.kind === "profile" ? draft.sourceUrl ?? draft.previewUrl : null;
   const previewEffect = frameEffectOf(draft.effectStyle, draft.effectColor, draft.effectIntensity);
   const previewEffect2 = frameEffectOf(
     draft.effect2Style,
@@ -348,7 +524,7 @@ export function FrameStudio({
     draft.effect2Intensity,
     "#7dd3fc"
   );
-  const meshActive = draft.stretchX !== 1 || draft.stretchY !== 1;
+  const meshActive = meshIsActive({ stretchX: draft.stretchX, stretchY: draft.stretchY, pins: draft.pins });
   const measure = artInfo ?? fallbackMeasure();
   const meshGeometry = frameMeshGeometry({
     scale: draft.scale,
@@ -360,6 +536,7 @@ export function FrameStudio({
     maxRadius: measure.maxRadius,
     stretchX: draft.stretchX,
     stretchY: draft.stretchY,
+    pins: draft.pins,
   });
   const previewDisplay = meshActive ? meshGeometry.display : 2;
   const warpedPreview = meshActive ? meshPreview?.url ?? null : null;
@@ -375,18 +552,43 @@ export function FrameStudio({
     maxX: measure.maxX,
     maxY: measure.maxY,
     maxRadius: measure.maxRadius,
+    pins: draft.pins,
     stretchX: FRAME_STRETCH_MAX,
     stretchY: FRAME_STRETCH_MAX,
   }).display;
   const meshTravelX = Math.max(0.05, measure.maxX * draft.scale + Math.abs(draft.offsetX) / 100 - 0.5);
   const meshTravelY = Math.max(0.05, measure.maxY * draft.scale + Math.abs(draft.offsetY) / 100 - 0.5);
   const dirty = fingerprint(draft) !== savedPrint;
+  const coverTransform = {
+    scale: draft.coverScale,
+    offsetX: draft.coverOffsetX,
+    offsetY: draft.coverOffsetY,
+    stretchX: draft.coverStretchX,
+    stretchY: draft.coverStretchY,
+  };
+  const gridLines = useMemo(
+    () =>
+      mode === "mesh" && draft.kind === "profile"
+        ? frameWarpGrid(
+            { stretchX: draft.stretchX, stretchY: draft.stretchY, pins: draft.pins },
+            Math.max(0.6, meshGeometry.halfX, meshGeometry.halfY) + 0.03,
+            8
+          )
+        : [],
+    [mode, draft.kind, draft.stretchX, draft.stretchY, draft.pins, meshGeometry.halfX, meshGeometry.halfY]
+  );
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return frames;
-    return frames.filter((frame) => frame.name.toLowerCase().includes(term) || frame.slug.includes(term));
-  }, [frames, query]);
+    const sameKind = frames.filter((frame) => frame.kind === draft.kind);
+    if (!term) return sameKind;
+    return sameKind.filter((frame) => frame.name.toLowerCase().includes(term) || frame.slug.includes(term));
+  }, [frames, query, draft.kind]);
+
+  const profileCount = frames.filter((frame) => frame.kind === "profile").length;
+  const coverCount = frames.filter((frame) => frame.kind === "cover").length;
+  const canUndo = historyVersion >= 0 && meshHistory.current.index > 0;
+  const canRedo = historyVersion >= 0 && meshHistory.current.index < meshHistory.current.stack.length - 1;
 
   function update(patch: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -404,14 +606,32 @@ export function FrameStudio({
     setSavedPrint(fingerprint(next));
     setSlugTouched(true);
     setMeshPreview(null);
+    setSelectedPin(null);
+    resetHistory(next);
   }
 
-  function startNew() {
+  function switchKind(kind: StudioKind) {
+    if (kind === draft.kind) return;
     if (!canLeave()) return;
-    setDraft(EMPTY_DRAFT);
-    setSavedPrint(fingerprint(EMPTY_DRAFT));
+    const first = frames.find((frame) => frame.kind === kind);
+    const next = first ? toDraft(first) : emptyDraft(kind);
+    setDraft(next);
+    setSavedPrint(fingerprint(next));
+    setSlugTouched(Boolean(first));
+    setMeshPreview(null);
+    setSelectedPin(null);
+    resetHistory(next);
+  }
+
+  function startNew(kind: StudioKind = draft.kind) {
+    if (!canLeave()) return;
+    const next = emptyDraft(kind);
+    setDraft(next);
+    setSavedPrint(fingerprint(next));
     setSlugTouched(false);
     setMeshPreview(null);
+    setSelectedPin(null);
+    resetHistory(next);
   }
 
   function revert() {
@@ -422,13 +642,75 @@ export function FrameStudio({
         setDraft(next);
         setSavedPrint(fingerprint(next));
         setMeshPreview(null);
+        setSelectedPin(null);
+        resetHistory(next);
         toast.success("Ajustes revertidos.");
         return;
       }
     }
-    setDraft(EMPTY_DRAFT);
-    setSavedPrint(fingerprint(EMPTY_DRAFT));
+    const next = emptyDraft(draft.kind);
+    setDraft(next);
+    setSavedPrint(fingerprint(next));
     setMeshPreview(null);
+    setSelectedPin(null);
+    resetHistory(next);
+  }
+
+  function snapshotOf(source: Draft = draftRef.current): MeshSnapshot {
+    return {
+      stretchX: source.stretchX,
+      stretchY: source.stretchY,
+      pins: source.pins.map((pin) => ({ ...pin })),
+    };
+  }
+
+  function resetHistory(source: Draft = draftRef.current) {
+    meshHistory.current = { stack: [snapshotOf(source)], index: 0 };
+    setHistoryVersion((value) => value + 1);
+  }
+
+  function ensureHistory() {
+    if (meshHistory.current.index < 0) resetHistory();
+  }
+
+  function commitHistory(snapshot: MeshSnapshot) {
+    const history = meshHistory.current;
+    if (history.index < 0) {
+      meshHistory.current = { stack: [snapshot], index: 0 };
+      setHistoryVersion((value) => value + 1);
+      return;
+    }
+    const stack = history.stack.slice(0, history.index + 1);
+    stack.push(snapshot);
+    if (stack.length > 60) stack.shift();
+    meshHistory.current = { stack, index: stack.length - 1 };
+    setHistoryVersion((value) => value + 1);
+  }
+
+  function applySnapshot(snapshot: MeshSnapshot) {
+    setDraft((current) => ({
+      ...current,
+      stretchX: snapshot.stretchX,
+      stretchY: snapshot.stretchY,
+      pins: snapshot.pins.map((pin) => ({ ...pin })),
+    }));
+    setSelectedPin(null);
+  }
+
+  function undoMesh() {
+    const history = meshHistory.current;
+    if (history.index <= 0) return;
+    history.index -= 1;
+    applySnapshot(history.stack[history.index]);
+    setHistoryVersion((value) => value + 1);
+  }
+
+  function redoMesh() {
+    const history = meshHistory.current;
+    if (history.index >= history.stack.length - 1) return;
+    history.index += 1;
+    applySnapshot(history.stack[history.index]);
+    setHistoryVersion((value) => value + 1);
   }
 
   useEffect(() => {
@@ -491,6 +773,19 @@ export function FrameStudio({
     setDragging(false);
   }
 
+  function avatarRect() {
+    return (stageRef.current?.querySelector(".avatar-frame") as HTMLElement | null)?.getBoundingClientRect() ?? null;
+  }
+
+  function pointFromEvent(event: { clientX: number; clientY: number }) {
+    const rect = avatarRect();
+    if (!rect || !rect.width) return null;
+    return {
+      x: (event.clientX - rect.left - rect.width / 2) / rect.width,
+      y: (event.clientY - rect.top - rect.height / 2) / rect.width,
+    };
+  }
+
   function startMeshDrag(
     axis: "x" | "y" | "xy",
     signX: number,
@@ -500,6 +795,7 @@ export function FrameStudio({
     if (!previewFrame) return;
     event.preventDefault();
     event.stopPropagation();
+    ensureHistory();
     meshDragRef.current = {
       axis,
       signX,
@@ -548,12 +844,163 @@ export function FrameStudio({
   }
 
   function endMeshDrag() {
+    if (!meshDragRef.current) return;
     meshDragRef.current = null;
     setDragging(false);
+    commitHistory(snapshotOf(draftRef.current));
+  }
+
+  /** Começa a esculpir: clicar em qualquer ponto da moldura cria um puxador. */
+  function startPinCreate(event: React.PointerEvent<HTMLDivElement>) {
+    if (!previewFrame || (event.target as HTMLElement).closest("[data-mesh-handle]")) return;
+    const point = pointFromEvent(event);
+    if (!point) return;
+    if (Math.hypot(point.x, point.y) < 0.56) {
+      toast.info("Puxe a parte de fora da moldura; o centro do avatar fica protegido.");
+      return;
+    }
+    event.preventDefault();
+    ensureHistory();
+    const pin: FrameMeshPin = {
+      x: Number(point.x.toFixed(4)),
+      y: Number(point.y.toFixed(4)),
+      dx: 0,
+      dy: 0,
+      r: pinRadius,
+    };
+    const index = draftRef.current.pins.length;
+    update({ pins: [...draftRef.current.pins, pin] });
+    setSelectedPin(index);
+    pinDragRef.current = {
+      index,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseDx: 0,
+      baseDy: 0,
+      size: avatarRect()?.width || 1,
+      created: true,
+    };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function startPinMove(index: number, event: React.PointerEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    const pin = draftRef.current.pins[index];
+    if (!pin) return;
+    ensureHistory();
+    setSelectedPin(index);
+    setPinRadius(pin.r);
+    pinDragRef.current = {
+      index,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseDx: pin.dx,
+      baseDy: pin.dy,
+      size: avatarRect()?.width || 1,
+      created: false,
+    };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onPinDrag(event: React.PointerEvent<HTMLElement>) {
+    const drag = pinDragRef.current;
+    if (!drag) return;
+    const size = Math.max(12, drag.size);
+    const nextDx = clamp(drag.baseDx + (event.clientX - drag.startX) / size, -FRAME_PIN_DELTA_MAX, FRAME_PIN_DELTA_MAX);
+    const nextDy = clamp(drag.baseDy + (event.clientY - drag.startY) / size, -FRAME_PIN_DELTA_MAX, FRAME_PIN_DELTA_MAX);
+    const current = draftRef.current;
+    const pins = current.pins.map((pin, index) =>
+      index === drag.index
+        ? { ...pin, dx: Number(nextDx.toFixed(4)), dy: Number(nextDy.toFixed(4)) }
+        : pin
+    );
+    update({ pins });
+  }
+
+  function endPinDrag() {
+    const drag = pinDragRef.current;
+    if (!drag) return;
+    pinDragRef.current = null;
+    setDragging(false);
+    const current = draftRef.current;
+    const pin = current.pins[drag.index];
+    if (drag.created && (!pin || Math.hypot(pin.dx, pin.dy) < 0.008)) {
+      const pins = current.pins.filter((_, index) => index !== drag.index);
+      update({ pins });
+      setSelectedPin(null);
+      return;
+    }
+    commitHistory(snapshotOf(current));
+  }
+
+  function removePin(index: number) {
+    const current = draftRef.current;
+    if (!current.pins[index]) return;
+    ensureHistory();
+    const pins = current.pins.filter((_, position) => position !== index);
+    update({ pins });
+    setSelectedPin(null);
+    commitHistory({ stretchX: current.stretchX, stretchY: current.stretchY, pins });
+  }
+
+  function updateSelectedPin(patch: Partial<FrameMeshPin>) {
+    if (selectedPin === null) return;
+    const pins = draftRef.current.pins.map((pin, index) =>
+      index === selectedPin ? { ...pin, ...patch } : pin
+    );
+    update({ pins });
   }
 
   function resetMesh() {
-    update({ stretchX: 1, stretchY: 1 });
+    ensureHistory();
+    const next = { ...draftRef.current, stretchX: 1, stretchY: 1, pins: [] as FrameMeshPin[] };
+    draftRef.current = next;
+    setDraft(next);
+    setSelectedPin(null);
+    commitHistory({ stretchX: 1, stretchY: 1, pins: [] });
+  }
+
+  function ensureWorker() {
+    if (workerRef.current) return workerRef.current;
+    if (typeof window === "undefined") return null;
+    try {
+      const worker = new Worker(new URL("../../lib/frame-warp.worker.ts", import.meta.url), {
+        type: "module",
+      });
+      worker.onmessage = (event: MessageEvent<{ type?: string; id?: number; output?: ArrayBuffer }>) => {
+        const data = event.data;
+        if (!data || data.type !== "warped" || !data.output || data.id !== jobIdRef.current) return;
+        const size = PREVIEW_WARP_SIZE;
+        const output = new Uint8ClampedArray(data.output);
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext("2d");
+        if (!context) return;
+        const imageData = context.createImageData(size, size);
+        imageData.data.set(output);
+        context.putImageData(imageData, 0, 0);
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const previous = meshPreviewUrl.current;
+          meshPreviewUrl.current = url;
+          setMeshPreview({ key: String(data.id), url });
+          if (previous) URL.revokeObjectURL(previous);
+        }, "image/png");
+      };
+      worker.onerror = () => {
+        worker.terminate();
+        workerRef.current = null;
+      };
+      workerRef.current = worker;
+      return worker;
+    } catch {
+      return null;
+    }
   }
 
 
@@ -594,18 +1041,18 @@ export function FrameStudio({
       meshPreviewUrl.current = null;
       if (previous) URL.revokeObjectURL(previous);
       setMeshPreview(null);
+      sentSourceRef.current = null;
+      sourceCacheRef.current = null;
       return;
     }
     const cached = imageCache.current.get(previewFrame);
     if (!cached) return;
 
-    let cancelled = false;
+    const size = PREVIEW_WARP_SIZE;
     const display = meshGeometry.display;
-    const size = 700;
-    let timer = 0;
+    const sourceKey = `${previewFrame}|${draft.scale}|${draft.offsetX}|${draft.offsetY}|${display}`;
 
-    const build = () => {
-      if (cancelled) return;
+    if (sourceCacheRef.current?.key !== sourceKey) {
       const ppu = size / display;
       const artWidth = draft.scale * ppu;
       const artHeight = artWidth * cached.measure.ratio;
@@ -626,57 +1073,65 @@ export function FrameStudio({
       } catch {
         return;
       }
+      sourceCacheRef.current = { key: sourceKey, data: source };
+    }
 
-      const warped = warpFramePixels(source, size, {
-        center: size / 2,
-        radius: ppu / 2,
-        stretchX: draft.stretchX,
-        stretchY: draft.stretchY,
-      });
-
-      const output = document.createElement("canvas");
-      output.width = size;
-      output.height = size;
-      const outputContext = output.getContext("2d");
-      if (!outputContext) return;
-      const imageData = outputContext.createImageData(size, size);
-      imageData.data.set(warped);
-      outputContext.putImageData(imageData, 0, 0);
-
-      output.toBlob((blob) => {
-        if (cancelled || !blob) return;
-        const url = URL.createObjectURL(blob);
-        const previous = meshPreviewUrl.current;
-        meshPreviewUrl.current = url;
-        setMeshPreview({ key: `${previewFrame}|${draft.stretchX}|${draft.stretchY}`, url });
-        if (previous) URL.revokeObjectURL(previous);
-      }, "image/png");
-    };
-
-    // O arraste dispara muitos estados por segundo; um respiro curto evita
-    // recalcular o warp inteiro em cada pixel do mouse.
-    timer = window.setTimeout(build, 70);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
+    const worker = ensureWorker();
+    if (!worker) return;
+    if (sentSourceRef.current !== sourceKey) {
+      worker.postMessage({ type: "source", key: sourceKey, size, source: sourceCacheRef.current.data });
+      sentSourceRef.current = sourceKey;
+    }
   }, [
     previewFrame,
     meshActive,
     draft.scale,
     draft.offsetX,
     draft.offsetY,
-    draft.stretchX,
-    draft.stretchY,
     meshGeometry.display,
     artInfo,
+  ]);
+
+  // O warp roda no worker: o arraste da malha continua a 60fps mesmo com a arte
+  // grande. O resultado chega alguns milissegundos depois e substitui a prévia.
+  useEffect(() => {
+    if (!previewFrame || !meshActive) return;
+    const worker = ensureWorker();
+    const source = sourceCacheRef.current;
+    if (!worker || !source) return;
+
+    const id = ++jobIdRef.current;
+    const size = PREVIEW_WARP_SIZE;
+    const radius = size / (2 * meshGeometry.display);
+    const pins = draft.pins;
+    const timer = window.setTimeout(() => {
+      worker.postMessage({
+        type: "warp",
+        id,
+        key: source.key,
+        radius,
+        stretchX: draft.stretchX,
+        stretchY: draft.stretchY,
+        pins,
+      });
+    }, 45);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    previewFrame,
+    meshActive,
+    draft.stretchX,
+    draft.stretchY,
+    draft.pins,
+    meshGeometry.display,
   ]);
 
   useEffect(
     () => () => {
       const previous = meshPreviewUrl.current;
       if (previous) URL.revokeObjectURL(previous);
+      workerRef.current?.terminate();
+      workerRef.current = null;
     },
     []
   );
@@ -767,8 +1222,13 @@ export function FrameStudio({
   }
 
   async function save() {
-    if (!draft.sourceUrl) {
+    const isCover = draft.kind === "cover";
+    if (!isCover && !draft.sourceUrl) {
       toast.error("Envie a arte da moldura antes de salvar.");
+      return;
+    }
+    if (!isCover && !draft.slug) {
+      toast.error("Dê um identificador para a moldura.");
       return;
     }
     if (draft.name.trim().length < 2) {
@@ -783,14 +1243,19 @@ export function FrameStudio({
       toast.error("Escolha uma cor válida para os efeitos (formato #rrggbb).");
       return;
     }
+    if (isCover && !draft.cssClass) {
+      toast.error("Escolha o estilo da moldura de capa.");
+      return;
+    }
     setSaving(true);
     try {
-      const data = await apiFetch<{ id: string; imageUrl: string; display?: number }>(
+      const data = await apiFetch<{ id: string; imageUrl?: string; display?: number }>(
         "/api/founder/frames",
         {
           method: "POST",
           body: JSON.stringify({
             action: "save",
+            kind: draft.kind,
             id: draft.id ?? undefined,
             slug: draft.slug,
             name: draft.name.trim(),
@@ -798,23 +1263,40 @@ export function FrameStudio({
             description: draft.description,
             access: draft.access,
             unlockDays: draft.access === "time" ? draft.unlockDays ?? 30 : null,
-            sourceUrl: draft.sourceUrl,
-            scale: draft.scale,
-            offsetX: draft.offsetX,
-            offsetY: draft.offsetY,
-            stretchX: draft.stretchX,
-            stretchY: draft.stretchY,
             effectStyle: draft.effectStyle,
             effectColor: draft.effectColor,
             effectIntensity: draft.effectIntensity,
             effect2Style: draft.effect2Style,
             effect2Color: draft.effect2Color,
             effect2Intensity: draft.effect2Intensity,
+            ...(isCover
+              ? {
+                  coverStyle: draft.cssClass,
+                  coverScale: draft.coverScale,
+                  coverOffsetX: draft.coverOffsetX,
+                  coverOffsetY: draft.coverOffsetY,
+                  coverStretchX: draft.coverStretchX,
+                  coverStretchY: draft.coverStretchY,
+                  coverColor: draft.coverColor,
+                }
+              : {
+                  sourceUrl: draft.sourceUrl,
+                  scale: draft.scale,
+                  offsetX: draft.offsetX,
+                  offsetY: draft.offsetY,
+                  stretchX: draft.stretchX,
+                  stretchY: draft.stretchY,
+                  pins: draft.pins,
+                }),
           }),
         }
       );
 
-      const nextDraft: Draft = { ...draft, id: data.id, previewUrl: data.imageUrl };
+      const nextDraft: Draft = {
+        ...draft,
+        id: data.id,
+        previewUrl: data.imageUrl ?? draft.previewUrl,
+      };
       setDraft(nextDraft);
       setSavedPrint(fingerprint(nextDraft));
       setSlugTouched(true);
@@ -822,19 +1304,28 @@ export function FrameStudio({
       const record: StudioFrame = {
         id: data.id,
         slug: nextDraft.slug,
+        kind: nextDraft.kind,
+        cssClass: nextDraft.cssClass,
         name: nextDraft.name.trim(),
         category: nextDraft.category,
         description: nextDraft.description,
         access: nextDraft.access,
         unlockDays: nextDraft.access === "time" ? nextDraft.unlockDays ?? 30 : null,
-        imageUrl: data.imageUrl,
+        imageUrl: isCover ? null : data.imageUrl ?? nextDraft.previewUrl,
         sourceUrl: nextDraft.sourceUrl,
         scale: nextDraft.scale,
         offsetX: nextDraft.offsetX,
         offsetY: nextDraft.offsetY,
         stretchX: nextDraft.stretchX,
         stretchY: nextDraft.stretchY,
+        pins: nextDraft.pins.map((pin) => ({ ...pin })),
         display: data.display ?? 2,
+        coverScale: nextDraft.coverScale,
+        coverOffsetX: nextDraft.coverOffsetX,
+        coverOffsetY: nextDraft.coverOffsetY,
+        coverStretchX: nextDraft.coverStretchX,
+        coverStretchY: nextDraft.coverStretchY,
+        coverColor: nextDraft.coverColor,
         effectStyle: nextDraft.effectStyle,
         effectColor: nextDraft.effectColor,
         effectIntensity: nextDraft.effectIntensity,
@@ -846,12 +1337,47 @@ export function FrameStudio({
         const exists = current.some((item) => item.id === record.id);
         return exists ? current.map((item) => (item.id === record.id ? record : item)) : [record, ...current];
       });
-      toast.success("Moldura salva e publicada no site.");
+      toast.success(isCover ? "Moldura de capa salva." : "Moldura salva e publicada no site.");
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível salvar a moldura.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function removeFrame() {
+    if (!draft.id || deleting) return;
+    const label = draft.kind === "cover" ? "moldura de capa" : "moldura";
+    if (
+      !window.confirm(
+        `Excluir a ${label} "${draft.name}"?\n\nEla sai do inventário e dos perfis que a usam. Esta ação não pode ser desfeita.`
+      )
+    ) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await apiFetch("/api/founder/frames", {
+        method: "POST",
+        body: JSON.stringify({ action: "delete", id: draft.id }),
+      });
+      const remaining = frames.filter((item) => item.id !== draft.id);
+      const next = remaining.find((item) => item.kind === draft.kind);
+      const nextDraft = next ? toDraft(next) : emptyDraft(draft.kind);
+      setFrames(remaining);
+      setDraft(nextDraft);
+      setSavedPrint(fingerprint(nextDraft));
+      setSlugTouched(Boolean(next));
+      setMeshPreview(null);
+      setSelectedPin(null);
+      resetHistory(nextDraft);
+      toast.success("Moldura excluída.");
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível excluir a moldura.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -905,12 +1431,39 @@ export function FrameStudio({
             <Link href={`/profile/${founder.username}`} target="_blank" className="btn-secondary !px-3.5 !py-2 !text-xs">
               <ExternalLink size={13} /> Ver meu perfil
             </Link>
-            <Button variant="gold" onClick={startNew} className="!px-4 !py-2 !text-xs">
-              <Plus size={14} /> Nova moldura
+            <Button variant="gold" onClick={() => startNew()} className="!px-4 !py-2 !text-xs">
+              <Plus size={14} /> {draft.kind === "cover" ? "Nova capa" : "Nova moldura"}
             </Button>
           </div>
         </div>
       </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-xl border border-white/10 bg-black/20 p-1">
+          <button
+            type="button"
+            onClick={() => switchKind("profile")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[11px] font-semibold transition",
+              draft.kind === "profile" ? "bg-gold/15 text-gold" : "text-mist/50 hover:text-silver"
+            )}
+          >
+            <FrameIcon size={13} /> Molduras de perfil
+            <span className="rounded-full bg-white/[0.06] px-1.5 text-[9px] text-mist/50">{profileCount}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => switchKind("cover")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[11px] font-semibold transition",
+              draft.kind === "cover" ? "bg-gold/15 text-gold" : "text-mist/50 hover:text-silver"
+            )}
+          >
+            <Layers size={13} /> Molduras de capa
+            <span className="rounded-full bg-white/[0.06] px-1.5 text-[9px] text-mist/50">{coverCount}</span>
+          </button>
+        </div>
+      </div>
 
       <div className="grid gap-4 xl:grid-cols-[260px_minmax(0,1fr)_340px]">
         <aside className="soft-panel flex max-h-[720px] flex-col overflow-hidden">
@@ -943,22 +1496,27 @@ export function FrameStudio({
                       : "border-transparent hover:border-white/10 hover:bg-white/[0.035]"
                   )}
                 >
-                  <Avatar
-                    username={frame.name}
-                    src={founder.avatarUrl}
-                    frameClass="frame-exclusive"
-                    frameImage={frame.imageUrl}
-                    frameDisplay={frame.display}
-                    frameEffect={frameEffectOf(frame.effectStyle, frame.effectColor, frame.effectIntensity)}
-                    frameEffect2={frameEffectOf(
-                      frame.effect2Style,
-                      frame.effect2Color,
-                      frame.effect2Intensity,
-                      "#7dd3fc"
-                    )}
-                    position={founder.framing}
-                    size="sm"
-                  />
+                  {frame.kind === "cover" ? (
+                    <CoverThumb cssClass={frame.cssClass || "cover-frame"} />
+                  ) : (
+                    <Avatar
+                      username={frame.name}
+                      src={founder.avatarUrl}
+                      frameClass="frame-exclusive"
+                      frameImage={frame.imageUrl}
+                      frameDisplay={frame.display}
+                      frameEffect={frameEffectOf(frame.effectStyle, frame.effectColor, frame.effectIntensity)}
+                      frameEffect2={frameEffectOf(
+                        frame.effect2Style,
+                        frame.effect2Color,
+                        frame.effect2Intensity,
+                        "#7dd3fc"
+                      )}
+                      position={founder.framing}
+                      size="sm"
+                      still
+                    />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate text-xs font-semibold", active ? "text-gold" : "text-silver")}>
                       {frame.name}
@@ -997,7 +1555,18 @@ export function FrameStudio({
               }}
             />
 
-            {!previewFrame ? (
+            {draft.kind === "cover" ? (
+              <div className="relative w-full max-w-2xl">
+                <CoverPreview
+                  cssClass={draft.cssClass || "cover-frame"}
+                  effect={previewEffect}
+                  effect2={previewEffect2}
+                  transform={coverTransform}
+                  color={draft.coverColor}
+                  coverUrl={founder.coverUrl}
+                />
+              </div>
+            ) : !previewFrame ? (
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
@@ -1081,17 +1650,86 @@ export function FrameStudio({
                     </span>
                   )}
                   {mode === "mesh" && (
-                    <span aria-hidden className="pointer-events-none absolute inset-0 z-20">
-                      <span
-                        className="absolute border border-dashed border-gold/45"
-                        style={{
-                          left: `${100 - handleRight}%`,
-                          top: `${100 - handleBottom}%`,
-                          width: `${(handleRight - 50) * 2}%`,
-                          height: `${(handleBottom - 50) * 2}%`,
-                        }}
+                    <>
+                      <span aria-hidden className="pointer-events-none absolute inset-0 z-20">
+                        <span
+                          className="absolute border border-dashed border-gold/45"
+                          style={{
+                            left: `${100 - handleRight}%`,
+                            top: `${100 - handleBottom}%`,
+                            width: `${(handleRight - 50) * 2}%`,
+                            height: `${(handleBottom - 50) * 2}%`,
+                          }}
+                        />
+                        <svg
+                          viewBox="0 0 100 100"
+                          preserveAspectRatio="none"
+                          className="absolute inset-0 h-full w-full opacity-45"
+                        >
+                          {gridLines.map((line, index) => (
+                            <polyline
+                              key={index}
+                              points={line.points
+                                .map((point) => `${(50 + point.x * 100).toFixed(2)},${(50 + point.y * 100).toFixed(2)}`)
+                                .join(" ")}
+                              fill="none"
+                              stroke="rgba(34,211,238,0.55)"
+                              strokeWidth={0.22}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          ))}
+                        </svg>
+                      </span>
+                      <div
+                        className="absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 touch-none"
+                        style={{ width: `${previewDisplay * 100}%`, height: `${previewDisplay * 100}%` }}
+                        onPointerDown={startPinCreate}
+                        onPointerMove={onPinDrag}
+                        onPointerUp={endPinDrag}
+                        onPointerCancel={endPinDrag}
                       />
-                    </span>
+                      {draft.pins.map((pin, index) => {
+                        const originX = 50 + pin.x * 100;
+                        const originY = 50 + pin.y * 100;
+                        const handleX = 50 + (pin.x + pin.dx) * 100;
+                        const handleY = 50 + (pin.y + pin.dy) * 100;
+                        return (
+                          <span key={index}>
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "pointer-events-none absolute z-20 rounded-full border",
+                                selectedPin === index
+                                  ? "border-cyan-300/70 bg-cyan-300/[0.06]"
+                                  : "border-cyan-300/25"
+                              )}
+                              style={{
+                                left: `${originX - pin.r * 100}%`,
+                                top: `${originY - pin.r * 100}%`,
+                                width: `${pin.r * 200}%`,
+                                height: `${pin.r * 200}%`,
+                              }}
+                            />
+                            <button
+                              type="button"
+                              data-mesh-handle
+                              aria-label={`Ponto ${index + 1}`}
+                              onPointerDown={(event) => startPinMove(index, event)}
+                              onPointerMove={onPinDrag}
+                              onPointerUp={endPinDrag}
+                              onPointerCancel={endPinDrag}
+                              className={cn(
+                                "absolute z-30 h-6 w-6 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 bg-[#07121b] shadow-[0_0_12px_rgba(34,211,238,.65)] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70",
+                                selectedPin === index ? "border-cyan-200" : "border-cyan-400/80"
+                              )}
+                              style={{ left: `${handleX}%`, top: `${handleY}%` }}
+                            >
+                              <span className="absolute inset-1 rounded-full bg-cyan-300/70" />
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </>
                   )}
                   {mode === "mesh" &&
                     meshHandles.map((handle) => (
@@ -1124,6 +1762,130 @@ export function FrameStudio({
           </div>
 
           <div className="space-y-4 border-t border-white/[0.06] px-5 py-4">
+            {draft.kind === "cover" ? (
+              <>
+                <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="field-label !mb-0 flex items-center gap-1.5">
+                      <Layers size={12} className="text-gold/80" /> Transformação da capa
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => update({ ...COVER_DEFAULTS })}
+                      className="text-[10px] font-semibold text-mist/40 transition hover:text-gold"
+                    >
+                      Redefinir
+                    </button>
+                  </div>
+                  <div className="mt-2.5 space-y-2.5">
+                    <label className="block">
+                      <span className="flex items-center justify-between text-[10px] text-mist/50">
+                        Tamanho <span className="font-semibold text-gold">{Math.round(draft.coverScale * 100)}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={40}
+                        max={200}
+                        step={1}
+                        value={Math.round(draft.coverScale * 100)}
+                        onChange={(event) => update({ coverScale: clamp(Number(event.target.value) / 100, 0.4, 2) })}
+                        className="w-full accent-gold"
+                        aria-label="Tamanho da moldura de capa"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="flex items-center justify-between text-[10px] text-mist/50">
+                        Largura <span className="font-semibold text-gold">{Math.round(draft.coverStretchX * 100)}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={40}
+                        max={200}
+                        step={1}
+                        value={Math.round(draft.coverStretchX * 100)}
+                        onChange={(event) => update({ coverStretchX: clamp(Number(event.target.value) / 100, 0.4, 2) })}
+                        className="w-full accent-gold"
+                        aria-label="Largura da moldura de capa"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="flex items-center justify-between text-[10px] text-mist/50">
+                        Altura <span className="font-semibold text-gold">{Math.round(draft.coverStretchY * 100)}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={40}
+                        max={200}
+                        step={1}
+                        value={Math.round(draft.coverStretchY * 100)}
+                        onChange={(event) => update({ coverStretchY: clamp(Number(event.target.value) / 100, 0.4, 2) })}
+                        className="w-full accent-gold"
+                        aria-label="Altura da moldura de capa"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="space-y-1">
+                    <span className="field-label !mb-0 flex items-center justify-between">
+                      Horizontal <span className="font-normal normal-case tracking-normal text-mist/35">{draft.coverOffsetX.toFixed(0)}%</span>
+                    </span>
+                    <input
+                      type="number"
+                      step={1}
+                      value={Math.round(draft.coverOffsetX)}
+                      onChange={(event) => update({ coverOffsetX: clamp(Number(event.target.value) || 0, -100, 100) })}
+                      className="field !py-2 !text-sm"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="field-label !mb-0 flex items-center justify-between">
+                      Vertical <span className="font-normal normal-case tracking-normal text-mist/35">{draft.coverOffsetY.toFixed(0)}%</span>
+                    </span>
+                    <input
+                      type="number"
+                      step={1}
+                      value={Math.round(draft.coverOffsetY)}
+                      onChange={(event) => update({ coverOffsetY: clamp(Number(event.target.value) || 0, -100, 100) })}
+                      className="field !py-2 !text-sm"
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <span className="field-label flex items-center justify-between">
+                    Cor de destaque
+                    <button
+                      type="button"
+                      onClick={() => update({ coverColor: null })}
+                      className="text-[10px] font-normal normal-case tracking-normal text-mist/40 hover:text-gold"
+                    >
+                      usar padrão
+                    </button>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={draft.coverColor ?? "#a78bfa"}
+                      onChange={(event) => update({ coverColor: event.target.value })}
+                      className="h-9 w-12 cursor-pointer rounded-lg border border-white/10 bg-transparent"
+                      aria-label="Cor de destaque da capa"
+                    />
+                    <input
+                      value={draft.coverColor ?? ""}
+                      placeholder="padrão do estilo"
+                      onChange={(event) => {
+                        const value = event.target.value.trim();
+                        update({ coverColor: value ? value : null });
+                      }}
+                      className="field !py-2 !text-sm"
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
             <div className="flex flex-col items-center gap-2">
               <div className="inline-flex rounded-lg border border-white/10 bg-black/20 p-0.5">
                 <button
@@ -1262,9 +2024,79 @@ export function FrameStudio({
                   />
                 </label>
               </div>
+              <div className="mt-2.5 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={undoMesh}
+                  disabled={!canUndo}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] py-1.5 text-[10px] font-semibold text-mist/60 transition hover:text-gold disabled:opacity-30"
+                >
+                  <Undo2 size={11} /> Desfazer
+                </button>
+                <button
+                  type="button"
+                  onClick={redoMesh}
+                  disabled={!canRedo}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] py-1.5 text-[10px] font-semibold text-mist/60 transition hover:text-gold disabled:opacity-30"
+                >
+                  <Redo2 size={11} /> Refazer
+                </button>
+              </div>
+              <div className="mt-2.5 space-y-1.5">
+                <span className="flex items-center justify-between text-[10px] text-mist/50">
+                  Raio dos pontos <span className="font-semibold text-cyan-200/80">{Math.round(pinRadius * 100)}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={FRAME_PIN_RADIUS_MIN * 100}
+                  max={FRAME_PIN_RADIUS_MAX * 100}
+                  step={1}
+                  value={Math.round(pinRadius * 100)}
+                  onChange={(event) =>
+                    setPinRadius(clamp(Number(event.target.value) / 100, FRAME_PIN_RADIUS_MIN, FRAME_PIN_RADIUS_MAX))
+                  }
+                  className="w-full accent-cyan-300"
+                  aria-label="Raio de influência dos pontos"
+                />
+              </div>
+              {selectedPin !== null && draft.pins[selectedPin] && (
+                <div className="mt-2 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.04] p-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold text-cyan-100/80">
+                      Ponto {selectedPin + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removePin(selectedPin)}
+                      className="flex items-center gap-1 text-[10px] font-semibold text-rose-300/80 transition hover:text-rose-200"
+                    >
+                      <Trash2 size={10} /> Remover
+                    </button>
+                  </div>
+                  <label className="mt-1.5 block">
+                    <span className="flex items-center justify-between text-[10px] text-mist/50">
+                      Influência <span className="font-semibold text-cyan-200/80">{Math.round(draft.pins[selectedPin].r * 100)}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={FRAME_PIN_RADIUS_MIN * 100}
+                      max={FRAME_PIN_RADIUS_MAX * 100}
+                      step={1}
+                      value={Math.round(draft.pins[selectedPin].r * 100)}
+                      onChange={(event) => {
+                        const r = clamp(Number(event.target.value) / 100, FRAME_PIN_RADIUS_MIN, FRAME_PIN_RADIUS_MAX);
+                        setPinRadius(r);
+                        updateSelectedPin({ r });
+                      }}
+                      className="w-full accent-cyan-300"
+                      aria-label="Raio de influência do ponto"
+                    />
+                  </label>
+                </div>
+              )}
               <p className="mt-2 text-[10px] leading-relaxed text-mist/35">
-                O furo do avatar nunca deforma. 100% mantém a arte original; os cantos e as bordas do palco fazem o
-                mesmo ajuste com o mouse.
+                O furo do avatar nunca deforma. Clique em qualquer parte de fora e arraste para esculpir; o raio
+                define quanta arte acompanha o ponto.
               </p>
             </div>
 
@@ -1337,6 +2169,8 @@ export function FrameStudio({
                 ))}
               </div>
             </div>
+              </>
+            )}
           </div>
         </section>
 
@@ -1349,38 +2183,58 @@ export function FrameStudio({
           </div>
 
           <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
-            <div>
-              <span className="field-label">Arte da moldura</span>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/png,image/webp,image/jpeg,image/gif"
-                className="hidden"
-                onChange={(event) => uploadArt(event.target.files?.[0])}
-              />
-              <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5">
-                <div className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/10 bg-[#070a14]">
-                  {previewFrame ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={previewFrame} alt="" className="h-full w-full object-contain" />
-                  ) : (
-                    <ImagePlus size={18} className="text-mist/40" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => fileInput.current?.click()}
-                    disabled={uploading}
-                    className="flex items-center gap-1.5 text-[11px] font-semibold text-silver transition hover:text-gold"
-                  >
-                    {uploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
-                    {previewFrame ? "Trocar arte" : "Enviar arte"}
-                  </button>
-                  <p className="mt-0.5 text-[10px] leading-relaxed text-mist/35">PNG com furo transparente · até 6 MB</p>
+            {draft.kind === "profile" ? (
+              <div>
+                <span className="field-label">Arte da moldura</span>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/png,image/webp,image/jpeg,image/gif"
+                  className="hidden"
+                  onChange={(event) => uploadArt(event.target.files?.[0])}
+                />
+                <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5">
+                  <div className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/10 bg-[#070a14]">
+                    {previewFrame ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={previewFrame} alt="" className="h-full w-full object-contain" />
+                    ) : (
+                      <ImagePlus size={18} className="text-mist/40" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => fileInput.current?.click()}
+                      disabled={uploading}
+                      className="flex items-center gap-1.5 text-[11px] font-semibold text-silver transition hover:text-gold"
+                    >
+                      {uploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+                      {previewFrame ? "Trocar arte" : "Enviar arte"}
+                    </button>
+                    <p className="mt-0.5 text-[10px] leading-relaxed text-mist/35">PNG com furo transparente · até 6 MB</p>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div>
+                <label className="field-label" htmlFor="frame-cover-style">Estilo da moldura de capa</label>
+                <select
+                  id="frame-cover-style"
+                  value={draft.cssClass || "cover-frame"}
+                  onChange={(event) => update({ cssClass: event.target.value })}
+                  className="field !py-2.5 !text-sm"
+                >
+                  {COVER_STYLES.map((style) => (
+                    <option key={style.value} value={style.value}>{style.label}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[10px] leading-relaxed text-mist/30">
+                  A moldura é desenhada em CSS sobre a capa, sem imagem. Cores, efeitos e transformação são aplicados
+                  por cima do estilo.
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="field-label" htmlFor="frame-name">Nome</label>
@@ -1522,11 +2376,17 @@ export function FrameStudio({
             <Button
               variant="gold"
               onClick={save}
-              disabled={saving || uploading || !draft.sourceUrl || !dirty}
+              disabled={saving || uploading || (draft.kind === "profile" && !draft.sourceUrl) || !dirty}
               className="w-full"
             >
               {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-              {saving ? "Publicando…" : draft.id ? "Salvar e publicar" : "Criar e publicar"}
+              {saving
+                ? "Publicando…"
+                : draft.id
+                  ? "Salvar e publicar"
+                  : draft.kind === "cover"
+                    ? "Criar capa"
+                    : "Criar e publicar"}
             </Button>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={revert} disabled={!dirty || saving} className="flex-1 !py-2 !text-[11px]">
@@ -1535,13 +2395,17 @@ export function FrameStudio({
               <Button
                 variant="ghost"
                 onClick={() => {
-                  update({
-                    offsetX: 0,
-                    offsetY: 0,
-                    scale: DEFAULTS.scale,
-                    stretchX: DEFAULTS.stretchX,
-                    stretchY: DEFAULTS.stretchY,
-                  });
+                  update(
+                    draft.kind === "cover"
+                      ? { ...COVER_DEFAULTS }
+                      : {
+                          offsetX: 0,
+                          offsetY: 0,
+                          scale: DEFAULTS.scale,
+                          stretchX: DEFAULTS.stretchX,
+                          stretchY: DEFAULTS.stretchY,
+                        }
+                  );
                 }}
                 disabled={saving}
                 className="flex-1 !py-2 !text-[11px]"
@@ -1549,8 +2413,21 @@ export function FrameStudio({
                 <Crosshair size={12} /> Padrão
               </Button>
             </div>
+            {draft.id && (
+              <Button
+                variant="ghost"
+                onClick={removeFrame}
+                disabled={deleting || saving}
+                className="w-full !py-2 !text-[11px] !text-rose-300/80 hover:!bg-rose-500/10 hover:!text-rose-200"
+              >
+                {deleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                {deleting ? "Excluindo…" : "Excluir moldura"}
+              </Button>
+            )}
             <p className="text-center text-[10px] leading-relaxed text-mist/30">
-              Ao salvar, a arte é regerada no canvas oficial de 1200px e entra no ar imediatamente.
+              {draft.kind === "cover"
+                ? "As capas são desenhadas em CSS e entram no ar imediatamente."
+                : "Ao salvar, a arte é regerada com a malha e entra no ar imediatamente."}
             </p>
           </div>
         </aside>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -23,6 +24,7 @@ import { Logo } from "@/components/logo";
 import { Avatar } from "@/components/avatar";
 import { HeaderSearch } from "@/components/header-search";
 import { cn, isStaffRole } from "@/lib/utils";
+import { parseFrameEffectStyle } from "@/lib/frames";
 import { postJson } from "@/lib/client";
 import type { AuthUser } from "@/types";
 
@@ -86,6 +88,8 @@ export function AppShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  const headerFrameDisplay = Math.min(3.2, Math.max(2, Number(user.frame_display) || 2));
+  const headerFrameReserve = (headerFrameDisplay - 1) * 0.5 * 2.25 + 0.3;
 
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(user.reduced_motion);
@@ -215,7 +219,11 @@ export function AppShell({
                 <NavIcon href="/notifications" label="Notificações" icon={Bell} count={counts.notifications} active={pathname.startsWith("/notifications")} />
               </div>
 
-              <div className="relative" ref={profileRef}>
+              <div
+                className="header-frame-reserve relative"
+                ref={profileRef}
+                style={{ "--header-frame-reserve": `${headerFrameReserve}rem` } as CSSProperties}
+              >
                 <button
                   onClick={() => setProfileOpen((value) => !value)}
                   className="flex items-center gap-2 rounded-full border border-transparent p-0.5 pr-1 transition hover:border-white/10 hover:bg-white/[0.04] sm:gap-2.5 sm:pr-2"
@@ -226,8 +234,29 @@ export function AppShell({
                     src={user.avatar_url}
                     frameClass={user.frame_css_class}
                     frameImage={user.frame_image_url}
+                    frameDisplay={Number(user.frame_display) || 2}
+                    frameEffect={
+                      user.frame_effect_style && user.frame_effect_style !== "none"
+                        ? {
+                            style: parseFrameEffectStyle(user.frame_effect_style),
+                            color: user.frame_effect_color ?? "#a78bfa",
+                            intensity: Number(user.frame_effect_intensity ?? 1),
+                          }
+                        : null
+                    }
+                    frameEffect2={
+                      user.frame_effect2_style && user.frame_effect2_style !== "none"
+                        ? {
+                            style: parseFrameEffectStyle(user.frame_effect2_style),
+                            color: user.frame_effect2_color ?? "#7dd3fc",
+                            intensity: Number(user.frame_effect2_intensity ?? 1),
+                          }
+                        : null
+                    }
                     position={user.avatar_framing}
                     size="sm"
+                    reserve="right"
+                    priority
                   />
                   <span className="hidden max-w-[120px] text-left sm:block">
                     <span className="block truncate text-xs font-semibold text-silver">#{user.username}</span>

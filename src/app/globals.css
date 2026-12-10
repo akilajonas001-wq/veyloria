@@ -576,6 +576,95 @@ input[type="color"]::-webkit-color-swatch {
   --u: 1.5px;
 }
 
+/* Unidade de layout de cada avatar, usada para reservar espaço para a arte. */
+.avatar-frame.frame-size-xs { --frame-unit: 1.75rem; }
+.avatar-frame.frame-size-sm { --frame-unit: 2.25rem; }
+.avatar-frame.frame-size-md { --frame-unit: 3rem; }
+.avatar-frame.frame-size-lg { --frame-unit: 4.625rem; }
+.avatar-frame.frame-size-xl { --frame-unit: 7rem; }
+.avatar-frame.frame-size-2xl { --frame-unit: 9rem; }
+.avatar-frame.frame-size-profile { --frame-unit: 7rem; }
+.avatar-frame.frame-size-editor { --frame-unit: 18rem; }
+@media (min-width: 768px) {
+  .avatar-frame.frame-size-profile { --frame-unit: 11rem; }
+}
+
+/* Espaço inteligente: a margem acompanha o tamanho real da moldura equipada,
+   então botões e textos vizinhos nunca ficam cobertos pela arte. */
+.avatar-frame {
+  --frame-reserve: calc((var(--frame-display, 2) - 1) * 0.5 * var(--frame-unit, 3rem) + 0.35rem);
+}
+.avatar-frame.frame-reserve-right { margin-right: var(--frame-reserve); }
+.avatar-frame.frame-reserve-left { margin-left: var(--frame-reserve); }
+.avatar-frame.frame-reserve-both {
+  margin-left: var(--frame-reserve);
+  margin-right: var(--frame-reserve);
+}
+/* Cartões do inventário: a arte também ocupa espaço na vertical para não
+   encostar no nome da moldura logo abaixo. */
+.frame-inventory-avatar {
+  margin-block: calc((var(--frame-display, 2) - 1) * 0.5 * var(--frame-unit, 3rem));
+}
+/* No cabeçalho o avatar fica no fim da barra: a margem do grupo mantém o sino
+   e os demais ícones fora da área da moldura, sem empurrar o texto. */
+@media (min-width: 640px) {
+  .header-frame-reserve { margin-left: var(--header-frame-reserve, 0); }
+}
+/* Em telas pequenas a reserva é reduzida, mas continua existindo: a arte
+   nunca cobre o texto ao lado do avatar. */
+@media (max-width: 640px) {
+  .avatar-frame.frame-reserve-right,
+  .avatar-frame.frame-reserve-left,
+  .avatar-frame.frame-reserve-both {
+    --frame-reserve: calc((var(--frame-display, 2) - 1) * 0.35 * var(--frame-unit, 3rem) + 0.2rem);
+  }
+}
+
+/* Miniaturas do estúdio: sem animação, para listas grandes ficarem leves. */
+.avatar-frame.frame-fx-still .frame-fx,
+.avatar-frame.frame-fx-still .frame-fx-b,
+.avatar-frame.frame-fx-still .frame-fx-sparks,
+.avatar-frame.frame-fx-still .frame-fx-sparks-b,
+.avatar-frame.frame-fx-still .frame-fx::before,
+.avatar-frame.frame-fx-still .frame-fx::after,
+.avatar-frame.frame-fx-still .frame-fx-b::before,
+.avatar-frame.frame-fx-still .frame-fx-b::after,
+.avatar-frame.frame-fx-still .frame-fx-sparks::before,
+.avatar-frame.frame-fx-still .frame-fx-sparks::after,
+.avatar-frame.frame-fx-still .frame-fx-sparks-b::before,
+.avatar-frame.frame-fx-still .frame-fx-sparks-b::after {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-frame .frame-fx,
+  .avatar-frame .frame-fx-b,
+  .avatar-frame .frame-fx-sparks,
+  .avatar-frame .frame-fx-sparks-b,
+  .avatar-frame .frame-fx::before,
+  .avatar-frame .frame-fx::after,
+  .avatar-frame .frame-fx-b::before,
+  .avatar-frame .frame-fx-b::after,
+  .avatar-frame .frame-fx-sparks::before,
+  .avatar-frame .frame-fx-sparks::after,
+  .avatar-frame .frame-fx-sparks-b::before,
+  .avatar-frame .frame-fx-sparks-b::after,
+  .cover-stage-frame .frame-fx,
+  .cover-stage-frame .frame-fx-b,
+  .cover-stage-frame .frame-fx-sparks,
+  .cover-stage-frame .frame-fx-sparks-b,
+  .cover-stage-frame .frame-fx::before,
+  .cover-stage-frame .frame-fx::after,
+  .cover-stage-frame .frame-fx-b::before,
+  .cover-stage-frame .frame-fx-b::after,
+  .cover-stage-frame .frame-fx-sparks::before,
+  .cover-stage-frame .frame-fx-sparks::after,
+  .cover-stage-frame .frame-fx-sparks-b::before,
+  .cover-stage-frame .frame-fx-sparks-b::after {
+    animation: none !important;
+  }
+}
+
 .avatar-frame .frame-fx,
 .avatar-frame .frame-fx-b {
   position: absolute;
@@ -1463,11 +1552,66 @@ input[type="color"]::-webkit-color-swatch {
   z-index: 1;
   border-radius: 2.4rem;
   overflow: visible;
-  background: none;
   filter:
     drop-shadow(0 0 9px color-mix(in srgb, var(--cover-a) 52%, transparent))
     drop-shadow(0 14px 32px color-mix(in srgb, var(--cover-c) 20%, transparent));
-  transition: filter 0.45s ease;
+  transition: filter 0.45s ease, transform 0.12s ease;
+  transform:
+    translate(calc(var(--cover-ox, 0) * 1%), calc(var(--cover-oy, 0) * 1%))
+    scale(var(--cover-scale, 1))
+    scaleX(var(--cover-sx, 1))
+    scaleY(var(--cover-sy, 1));
+  transform-origin: center;
+  will-change: transform;
+}
+
+/* Efeitos temáticos também nas capas: reaproveita o motor dos avatares. */
+.cover-stage-frame .frame-fx,
+.cover-stage-frame .frame-fx-b {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--s, 1);
+  transition: opacity 300ms ease;
+  z-index: 0;
+}
+.cover-stage-frame .frame-fx-sparks,
+.cover-stage-frame .frame-fx-sparks-b {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--s, 1);
+  transition: opacity 300ms ease;
+  z-index: 4;
+  --u: 1.7px;
+}
+.cover-stage-frame .frame-fx,
+.cover-stage-frame .frame-fx-sparks {
+  --c: var(--fx-color, #a78bfa);
+  --s: var(--fx-strength, 1);
+  --g: var(--fx-glow, 50%);
+}
+.cover-stage-frame .frame-fx-b,
+.cover-stage-frame .frame-fx-sparks-b {
+  --c: var(--fx2-color, #7dd3fc);
+  --s: var(--fx2-strength, 1);
+  --g: var(--fx2-glow, 50%);
+}
+.cover-stage-frame .frame-fx::before,
+.cover-stage-frame .frame-fx::after,
+.cover-stage-frame .frame-fx-b::before,
+.cover-stage-frame .frame-fx-b::after,
+.cover-stage-frame .frame-fx-sparks::before,
+.cover-stage-frame .frame-fx-sparks::after,
+.cover-stage-frame .frame-fx-sparks-b::before,
+.cover-stage-frame .frame-fx-sparks-b::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .cover-stage:hover .cover-stage-frame > .cover-frame {

@@ -78,7 +78,7 @@ export function UserPicker({
               key={user.id}
               className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/20 bg-violet-500/[0.09] py-1 pl-1 pr-2 text-[11px] text-violet-100"
             >
-              <Avatar username={user.username} src={user.avatar_url} size="xs" />
+              <Avatar reserve="right" username={user.username} src={user.avatar_url} size="xs" />
               #{user.username}
               <button type="button" onClick={() => onToggle(user)} aria-label={`Remover ${user.username}`} className="text-violet-200/60 hover:text-white">
                 <X size={11} />
@@ -121,6 +121,7 @@ export function UserPicker({
                   )}
                 >
                   <Avatar
+                    reserve="right"
                     username={user.username}
                     src={user.avatar_url}
                     frameClass={user.frame_css_class}
