@@ -87,6 +87,7 @@ export function AppShell({
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [removingFrame, setRemovingFrame] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
   const headerFrameDisplay = Math.min(3.2, Math.max(2, Number(user.frame_display) || 2));
   const headerFrameReserve = (headerFrameDisplay - 1) * 0.5 * 2.25 + 0.3;
@@ -173,6 +174,20 @@ export function AppShell({
       router.refresh();
     } catch {
       toast.error("Não foi possível sair agora.");
+    }
+  }
+
+  async function removeFrame() {
+    setRemovingFrame(true);
+    try {
+      await postJson("/api/frames", { action: "unequip", kind: "profile" });
+      setProfileOpen(false);
+      toast.success("Moldura removida.");
+      router.refresh();
+    } catch {
+      toast.error("Não foi possível remover a moldura agora.");
+    } finally {
+      setRemovingFrame(false);
     }
   }
 
@@ -293,6 +308,15 @@ export function AppShell({
                         <Link href="/admin/molduras" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-cyan-200/80 transition hover:bg-cyan-400/[0.07] hover:text-cyan-100">
                           <Wand2 size={14} /> Estúdio de molduras
                         </Link>
+                      )}
+                      {(user.frame_css_class || user.frame_image_url) && (
+                        <button
+                          onClick={removeFrame}
+                          disabled={removingFrame}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-mist/70 transition hover:bg-white/[0.04] hover:text-silver disabled:opacity-50"
+                        >
+                          <X size={14} /> {removingFrame ? "Removendo…" : "Remover moldura"}
+                        </button>
                       )}
                       <div className="my-1 h-px bg-white/[0.06]" />
                       <button onClick={logout} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-rose-300/70 transition hover:bg-rose-500/[0.07] hover:text-rose-200">

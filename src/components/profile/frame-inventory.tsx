@@ -14,6 +14,7 @@ import {
   Shield,
   Sparkles,
   Wand2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/avatar";
@@ -80,11 +81,11 @@ export function FrameInventory({
   const [busy, setBusy] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
-  async function equip(frame: InventoryFrame) {
+  async function setEquipped(frame: InventoryFrame, equipped: boolean) {
     const update = frame.kind === "cover" ? setCoverFrames : setProfileFrames;
     setBusy(frame.id);
     try {
-      if (frame.equipped) {
+      if (!equipped) {
         await postJson("/api/frames", { action: "unequip", kind: frame.kind });
         update((current) => current.map((item) => ({ ...item, equipped: false })));
         toast.success(frame.kind === "cover" ? "Moldura de capa removida." : "Moldura removida.");
@@ -105,7 +106,18 @@ export function FrameInventory({
     }
   }
 
+  /** Clicar de novo na moldura equipada a remove; clicar em outra troca a moldura. */
+  function equip(frame: InventoryFrame) {
+    return setEquipped(frame, !frame.equipped);
+  }
+
+  function remove(frame: InventoryFrame) {
+    if (!frame.equipped) return;
+    return setEquipped(frame, false);
+  }
+
   const currentFrames = tab === "profile" ? profileFrames : coverFrames;
+  const equippedFrame = currentFrames.find((frame) => frame.equipped);
   const owned = currentFrames.filter((frame) => frame.owned);
   const groups = FRAME_GROUP_ORDER.map((group) => ({
     group,
@@ -143,6 +155,9 @@ export function FrameInventory({
         <p className="text-[10px] leading-relaxed text-mist/40">
           As molduras se organizam pela origem. Concessões de um fundador abrem as divisões exclusivas.
         </p>
+        <p className="mt-1 text-[10px] leading-relaxed text-mist/35">
+          Clique na moldura que está em uso para removê-la do perfil.
+        </p>
 
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-white/[0.02] p-1">
           {[
@@ -177,6 +192,25 @@ export function FrameInventory({
         </p>
       ) : (
         <div className="space-y-5">
+          {equippedFrame && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-violet-300/25 bg-violet-500/[0.08] px-3 py-2">
+              <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-mist/70">
+                <Check size={12} className="shrink-0 text-violet-200" />
+                <span className="truncate">
+                  Em uso: <span className="font-semibold text-silver">{equippedFrame.name}</span>
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => remove(equippedFrame)}
+                disabled={busy === equippedFrame.id}
+                className="flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-semibold text-mist/70 transition hover:border-rose-300/30 hover:bg-rose-500/10 hover:text-rose-200 disabled:opacity-50"
+              >
+                {busy === equippedFrame.id ? <Loader2 size={11} className="animate-spin" /> : <X size={11} />}
+                Remover
+              </button>
+            </div>
+          )}
           {groups.map(({ group, items }) => {
             const meta = FRAME_GROUP_META[group];
             const Icon = GROUP_ICON[group];
@@ -205,6 +239,7 @@ export function FrameInventory({
                       type="button"
                       onClick={() => equip(frame)}
                       disabled={!frame.owned || busy === frame.id}
+                      aria-pressed={frame.owned ? frame.equipped : undefined}
                       title={
                         frame.owned
                           ? frame.equipped
@@ -271,6 +306,10 @@ export function FrameInventory({
                         <span className="absolute right-1.5 top-1.5 z-10 grid h-5 w-5 place-items-center rounded-full bg-violet-500 text-white">
                           <Check size={11} />
                         </span>
+                      )}
+
+                      {frame.owned && frame.equipped && (
+                        <span className="text-[8px] uppercase tracking-wider text-violet-200/70">Clique para remover</span>
                       )}
 
                       {busy === frame.id && (
