@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Crown, Loader2, Pencil, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Check, Crown, Dices, Loader2, Pencil, Plus, Search, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { StyledTitle } from "@/components/styled-title";
+import { ProfileTitleShowcase } from "@/components/profile/profile-title-showcase";
 import { postJson } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import {
@@ -43,6 +44,7 @@ function titleSignature(titles: OwnedTitle[]) {
 export function TitleManager({
   ownerId,
   ownerUsername,
+  ownerName,
   isSelf,
   canGrant,
   roomId,
@@ -50,6 +52,8 @@ export function TitleManager({
 }: {
   ownerId: string;
   ownerUsername: string;
+  /** Nome exibido na prévia, para o editor mostrar o perfil de verdade. */
+  ownerName?: string;
   isSelf: boolean;
   canGrant: boolean;
   roomId?: string;
@@ -66,6 +70,7 @@ export function TitleManager({
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<OwnedTitle | null>(null);
   const [fontCategory, setFontCategory] = useState<string>("Todas");
+  const [fontQuery, setFontQuery] = useState("");
 
   // Mantém a lista local sincronizada quando o servidor devolve dados novos
   // (era o motivo de um título recém-criado não aparecer para ser removido).
@@ -77,13 +82,21 @@ export function TitleManager({
   }, [signature]);
 
   const selectedFont = useMemo(() => TITLE_FONTS.find((font) => font.family === style.font) ?? TITLE_FONTS[0], [style.font]);
-  const fonts = useMemo(
-    () => (fontCategory === "Todas" ? TITLE_FONTS : TITLE_FONTS.filter((font) => font.category === fontCategory)),
-    [fontCategory]
-  );
+  const fonts = useMemo(() => {
+    const base = fontCategory === "Todas" ? TITLE_FONTS : TITLE_FONTS.filter((font) => font.category === fontCategory);
+    const query = fontQuery.trim().toLowerCase();
+    return query ? base.filter((font) => font.label.toLowerCase().includes(query)) : base;
+  }, [fontCategory, fontQuery]);
   const canManage = canGrant;
   const sampleText = text.trim();
   const effectSample = sampleText ? (sampleText.length > 10 ? `${sampleText.slice(0, 10)}…` : sampleText) : "Veyloria";
+  const presetSample = sampleText ? (sampleText.length > 18 ? `${sampleText.slice(0, 18)}…` : sampleText) : null;
+  const equippedCount = titles.filter((title) => title.equipped).length;
+  const previewTitle = {
+    id: "preview",
+    text: sampleText || "Seu título",
+    style,
+  };
 
   function resetEditor() {
     setEditing(null);
@@ -91,6 +104,15 @@ export function TitleManager({
     setStyle(DEFAULT_TITLE_STYLE);
     setReusable(false);
     setFontCategory("Todas");
+    setFontQuery("");
+  }
+
+  /** Sorteia um combo pronto e uma cor; útil para destravar a criatividade. */
+  function randomizeStyle() {
+    const preset = TITLE_PRESETS[Math.floor(Math.random() * TITLE_PRESETS.length)];
+    const color = TITLE_COLORS[Math.floor(Math.random() * TITLE_COLORS.length)];
+    setStyle((current) => ({ ...current, font: preset.font, effect: preset.effect, color }));
+    toast.success(`Combinação “${preset.name}” aplicada.`);
   }
 
   function startEdit(title: OwnedTitle) {
@@ -99,6 +121,7 @@ export function TitleManager({
     setStyle(title.style);
     setReusable(false);
     setFontCategory("Todas");
+    setFontQuery("");
   }
 
   async function save() {
@@ -110,7 +133,8 @@ export function TitleManager({
         setTitles((current) => current.map((item) => item.titleId === editing.titleId ? { ...item, text, style } : item));
         toast.success("Título atualizado.");
       } else {
-        const created = await postJson<{ titleId: string; userTitleId: string }>("/api/titles", {
+        const autoEquip = isSelf && equippedCount < 5;
+        const created = await postJson<{ titleId: string; userTitleId: string; equipped?: boolean }>("/api/titles", {
           action: "create",
           targetUserId: ownerId,
           roomId,
@@ -118,6 +142,9 @@ export function TitleManager({
           style,
           reusable,
         });
+        // O servidor decide se o título nasce equipado (limite de 5); usar a
+        // resposta evita a lista local divergir do banco.
+        const becameEquipped = created?.equipped ?? autoEquip;
         if (created?.userTitleId) {
           setTitles((current) => [
             ...current,
@@ -126,7 +153,7 @@ export function TitleManager({
               titleId: created.titleId,
               text,
               style,
-              equipped: isSelf,
+              equipped: becameEquipped,
               hidden: false,
               isOfficial: canManage,
               canEdit: canManage,
@@ -134,7 +161,13 @@ export function TitleManager({
             },
           ]);
         }
-        toast.success(isSelf ? "Título criado e equipado." : `Título concedido a #${ownerUsername}.`);
+        toast.success(
+          isSelf
+            ? becameEquipped
+              ? "Título criado e equipado."
+              : "Título criado. Você já exibe 5 títulos; desequipe um para usar este."
+            : `Título concedido a #${ownerUsername}.`
+        );
       }
       resetEditor();
       setOpen(false);
@@ -225,12 +258,44 @@ export function TitleManager({
             <div className="space-y-5">
               <div>
                 <label className="field-label">Texto do título</label>
-                <input value={text} onChange={(e) => setText(e.target.value)} maxLength={60} className="field font-accent text-lg" placeholder="Ex.: Guardião Celestial" />
-                <p className="mt-1 text-right text-[9px] text-mist/25">{text.length}/60</p>
+                <input
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(event) => {
+                    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                      event.preventDefault();
+                      void save();
+                    }
+                  }}
+                  maxLength={60}
+                  autoFocus
+                  className="field font-accent text-lg"
+                  placeholder="Ex.: Guardião Celestial"
+                />
+                <p className="mt-1 flex justify-between text-[9px] text-mist/25">
+                  <span className="hidden sm:inline">Ctrl/⌘ + Enter salva</span>
+                  <span className="ml-auto">{text.length}/60</span>
+                </p>
               </div>
 
+              {isSelf && !editing && equippedCount >= 5 && (
+                <p className="flex items-start gap-1.5 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-2 text-[10px] leading-relaxed text-amber-100/70">
+                  <Crown size={11} className="mt-0.5 shrink-0" />
+                  Você já exibe 5 títulos. O novo título será criado desequipado — desequipe um para destacá-lo no perfil.
+                </p>
+              )}
+
               <div>
-                <span className="field-label">Combos prontos</span>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="field-label !mb-0">Combos prontos</span>
+                  <button
+                    type="button"
+                    onClick={randomizeStyle}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.025] px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-mist/45 transition hover:border-violet-300/30 hover:text-violet-100"
+                  >
+                    <Dices size={10} /> Surpreenda-me
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {TITLE_PRESETS.map((preset) => (
                     <button
@@ -240,10 +305,10 @@ export function TitleManager({
                       className="rounded-full border border-white/[0.07] bg-white/[0.02] px-2.5 py-1 transition hover:border-violet-300/30 hover:bg-violet-500/[0.07]"
                     >
                       <span
-                        className={cn("styled-title text-[11px]", titleEffectClass(preset.effect))}
+                        className={cn("styled-title title-sample-frozen text-[11px]", titleEffectClass(preset.effect))}
                         style={{ ...titleInlineStyle(preset), fontSize: 11 }}
                       >
-                        {preset.name}
+                        {presetSample ?? preset.name}
                       </span>
                     </button>
                   ))}
@@ -267,6 +332,26 @@ export function TitleManager({
                     </button>
                   ))}
                 </div>
+                <div className="relative mb-2">
+                  <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mist/30" />
+                  <input
+                    value={fontQuery}
+                    onChange={(event) => setFontQuery(event.target.value)}
+                    placeholder="Buscar fonte..."
+                    aria-label="Buscar fonte"
+                    className="field !py-1.5 !pl-8 !pr-8 !text-[11px]"
+                  />
+                  {fontQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setFontQuery("")}
+                      aria-label="Limpar busca"
+                      className="absolute right-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full text-mist/35 transition hover:bg-white/[0.06] hover:text-silver"
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
                 <div className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-white/[0.06] bg-white/[0.015] p-2 sm:grid-cols-3">
                   {fonts.map((font) => (
                     <button
@@ -284,6 +369,11 @@ export function TitleManager({
                       {font.label}
                     </button>
                   ))}
+                  {fonts.length === 0 && (
+                    <p className="col-span-full px-2 py-6 text-center text-[11px] text-mist/35">
+                      Nenhuma fonte encontrada para “{fontQuery}”.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -319,15 +409,16 @@ export function TitleManager({
                             key={effect.value}
                             type="button"
                             onClick={() => setStyle((s) => ({ ...s, effect: effect.value }))}
+                            data-active={style.effect === effect.value}
                             className={cn(
-                              "rounded-lg border px-2 py-2 text-center transition",
+                              "group/effect rounded-lg border px-2 py-2 text-center transition",
                               style.effect === effect.value
                                 ? "border-violet-300/40 bg-violet-500/10"
                                 : "border-white/[0.07] bg-white/[0.015] hover:border-white/15"
                             )}
                           >
                             <span
-                              className={cn("styled-title justify-center text-[13px]", titleEffectClass(effect.value))}
+                              className={cn("styled-title title-sample-frozen justify-center text-[13px]", titleEffectClass(effect.value))}
                               style={{ ...titleInlineStyle(style), fontSize: 13 }}
                             >
                               {effectSample}
@@ -357,10 +448,24 @@ export function TitleManager({
             <div className="space-y-4">
               <div className="sticky top-0">
                 <div className="mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-mist/35"><Sparkles size={11} className="text-gold/70" /> Prévia em tempo real</div>
-                <div className="relative grid min-h-32 place-items-center overflow-hidden rounded-2xl border border-white/[0.08] bg-[#070a14] px-4 py-8">
-                  <div className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(circle_at_50%_0%,rgba(139,92,246,.22),transparent_60%)]" />
-                  <div className="relative flex justify-center">
-                    <StyledTitle title={{ id: "preview", text: text.trim() || "Seu título lendário", style }} />
+                <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#070a14]">
+                  <div className="relative h-16 overflow-hidden bg-gradient-to-br from-[#241a52] via-[#131a37] to-[#0a0e1b]">
+                    <div className="pointer-events-none absolute inset-0 opacity-50 [background-image:radial-gradient(circle_at_18%_28%,#fff_0_1px,transparent_1.3px),radial-gradient(circle_at_72%_58%,#c4b5fd_0_1px,transparent_1.3px),radial-gradient(circle_at_44%_80%,#7dd3fc_0_1px,transparent_1.3px)] [background-size:110px_110px,150px_150px,180px_180px]" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#070a14] to-transparent" />
+                  </div>
+                  <div className="relative px-4 pb-4">
+                    <div className="-mt-5 flex items-center gap-2.5">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/15 bg-[#0b0f1d] font-display text-sm text-mist/60">
+                        {(ownerName || ownerUsername).trim().charAt(0).toUpperCase() || "V"}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-display text-sm text-silver">{ownerName || `#${ownerUsername}`}</span>
+                        <span className="block text-[9px] text-mist/35">Assim aparece no perfil</span>
+                      </span>
+                    </div>
+                    <div className="mt-3">
+                      <ProfileTitleShowcase titles={[previewTitle]} primaryOnly />
+                    </div>
                   </div>
                 </div>
                 <div className="mt-2 flex items-center justify-between text-[9px] uppercase tracking-wider text-mist/30">
@@ -381,33 +486,45 @@ export function TitleManager({
           <div className="mt-6 border-t border-white/[0.06] pt-5">
             <h3 className="mb-3 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-mist/35">
               <span>Títulos neste perfil</span>
-              <span className="text-mist/25">{titles.length}</span>
+              <span className="text-mist/25">{equippedCount}/5 em uso · {titles.length} total</span>
             </h3>
             <div className="space-y-2">
-              {titles.map((title) => (
-                <div key={title.userTitleId} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
-                  <StyledTitle title={{ id: title.titleId, user_title_id: title.userTitleId, text: title.text, style: title.style }} />
-                  <div className="ml-auto flex items-center gap-1.5">
-                    {title.isOfficial && <span className="chip !text-[8px] text-gold/60">Oficial</span>}
-                    {title.equipped && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-[8px] font-semibold uppercase tracking-wider text-emerald-300/80">
-                        <Check size={9} /> Equipado
-                      </span>
-                    )}
-                    {isSelf && (
-                      <button onClick={() => toggleEquip(title)} disabled={busy === title.userTitleId} className={cn("rounded-full px-2 py-1 text-[9px] font-semibold transition", title.equipped ? "bg-violet-500/15 text-violet-200" : "bg-white/[0.04] text-mist/50 hover:text-silver")}>
-                        {busy === title.userTitleId ? "..." : title.equipped ? "Desequipar" : "Equipar"}
-                      </button>
-                    )}
-                    {title.canEdit && (
-                      <button onClick={() => startEdit(title)} className="rounded-full p-1.5 text-mist/35 hover:bg-white/[0.05] hover:text-silver" aria-label="Editar título"><Pencil size={11} /></button>
-                    )}
-                    {(title.canEdit || title.canRevoke) && (
-                      <button onClick={() => setConfirmRemove(title)} className="rounded-full p-1.5 text-mist/35 hover:bg-rose-500/10 hover:text-rose-300" aria-label="Remover título"><Trash2 size={11} /></button>
-                    )}
+              {titles.map((title) => {
+                const atLimit = isSelf && !title.equipped && equippedCount >= 5;
+                return (
+                  <div key={title.userTitleId} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                    <StyledTitle title={{ id: title.titleId, user_title_id: title.userTitleId, text: title.text, style: title.style }} />
+                    <div className="ml-auto flex items-center gap-1.5">
+                      {title.isOfficial && <span className="chip !text-[8px] text-gold/60">Oficial</span>}
+                      {title.equipped && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-[8px] font-semibold uppercase tracking-wider text-emerald-300/80">
+                          <Check size={9} /> Equipado
+                        </span>
+                      )}
+                      {isSelf && (
+                        <button
+                          onClick={() => toggleEquip(title)}
+                          disabled={busy === title.userTitleId || atLimit}
+                          title={atLimit ? "Você já exibe 5 títulos. Desequipe um para usar outro." : undefined}
+                          className={cn(
+                            "rounded-full px-2 py-1 text-[9px] font-semibold transition",
+                            title.equipped ? "bg-violet-500/15 text-violet-200" : "bg-white/[0.04] text-mist/50 hover:text-silver",
+                            atLimit && "cursor-not-allowed opacity-40 hover:text-mist/50"
+                          )}
+                        >
+                          {busy === title.userTitleId ? "..." : title.equipped ? "Desequipar" : "Equipar"}
+                        </button>
+                      )}
+                      {title.canEdit && (
+                        <button onClick={() => startEdit(title)} className="rounded-full p-1.5 text-mist/35 hover:bg-white/[0.05] hover:text-silver" aria-label="Editar título"><Pencil size={11} /></button>
+                      )}
+                      {(title.canEdit || title.canRevoke) && (
+                        <button onClick={() => setConfirmRemove(title)} className="rounded-full p-1.5 text-mist/35 hover:bg-rose-500/10 hover:text-rose-300" aria-label="Remover título"><Trash2 size={11} /></button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

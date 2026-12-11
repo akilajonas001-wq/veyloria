@@ -59,10 +59,19 @@ export async function POST(request: Request) {
         [cleanText(data.text, 60), JSON.stringify(sanitizeTitleStyle(data.style)), official, !(official && data.reusable), targetId, user.id]
       );
       if (!title) return NextResponse.json({ error: "Não foi possível criar o título." }, { status: 500 });
+      // Criar um título próprio já o equipa, mas nunca passa do limite de 5.
+      let autoEquip = targetId === user.id;
+      if (autoEquip) {
+        const equipped = await one<{ count: string }>(
+          "SELECT count(*)::text AS count FROM user_titles WHERE user_id = $1 AND equipped = true AND revoked_at IS NULL",
+          [targetId]
+        );
+        autoEquip = Number(equipped?.count ?? 0) < 5;
+      }
       const grant = await one<{ id: string }>(
         `INSERT INTO user_titles (user_id,title_id,granted_by,equipped)
          VALUES ($1,$2,$3,$4) RETURNING id`,
-        [targetId, title.id, user.id, targetId === user.id]
+        [targetId, title.id, user.id, autoEquip]
       );
       if (targetId !== user.id) {
         await createNotification({
@@ -76,7 +85,10 @@ export async function POST(request: Request) {
           force: true,
         });
       }
-      return NextResponse.json({ ok: true, titleId: title.id, userTitleId: grant?.id }, { status: 201 });
+      return NextResponse.json(
+        { ok: true, titleId: title.id, userTitleId: grant?.id, equipped: autoEquip },
+        { status: 201 }
+      );
     }
 
     if (data.action === "grant") {

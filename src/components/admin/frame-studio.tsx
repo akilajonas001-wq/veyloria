@@ -160,7 +160,16 @@ const COVER_DEFAULTS = {
 };
 
 const PIN_DEFAULT_RADIUS = 0.34;
-const PREVIEW_WARP_SIZE = 700;
+/**
+ * Resolução máxima da prévia da malha. O avatar do estúdio aparece com ~320px
+ * CSS (o `--frame-unit` é 18rem e a raiz do site é responsiva); em telas retina
+ * isso vira ~640px por diâmetro de avatar, então a prévia precisa de bem mais
+ * que os 700px antigos para não parecer borrada ao esticar a moldura.
+ */
+const PREVIEW_WARP_MAX = 1400;
+const PREVIEW_AVATAR_PX = 320;
+/** Prévia rápida durante o arraste dos pontos; a nítida entra ao soltar. */
+const PREVIEW_WARP_DRAG = 900;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -539,6 +548,18 @@ export function FrameStudio({
     pins: draft.pins,
   });
   const previewDisplay = meshActive ? meshGeometry.display : 2;
+  /**
+   * Tamanho da prévia da malha em pixels reais: acompanha o avatar do estúdio
+   * (288px × display) com DPR até 2×. Durante o arraste usamos uma versão
+   * menor para manter tudo fluido; ao soltar, a passada nítida substitui a
+   * prévia, então o que se vê tem a mesma densidade do arquivo salvo.
+   */
+  const previewWarpDetail = useMemo(() => {
+    const dpr = typeof window === "undefined" ? 1 : Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const target = Math.round((PREVIEW_AVATAR_PX * previewDisplay * dpr) / 50) * 50;
+    return Math.min(PREVIEW_WARP_MAX, Math.max(720, target));
+  }, [previewDisplay]);
+  const previewWarpSize = dragging ? Math.min(PREVIEW_WARP_DRAG, previewWarpDetail) : previewWarpDetail;
   const warpedPreview = meshActive ? meshPreview?.url ?? null : null;
   const previewImage = warpedPreview ?? previewFrame;
   // A prévia usa sempre a escala necessária para o maior esticamento possível.
@@ -973,7 +994,7 @@ export function FrameStudio({
       worker.onmessage = (event: MessageEvent<{ type?: string; id?: number; output?: ArrayBuffer }>) => {
         const data = event.data;
         if (!data || data.type !== "warped" || !data.output || data.id !== jobIdRef.current) return;
-        const size = PREVIEW_WARP_SIZE;
+        const size = Math.round(Math.sqrt(data.output.byteLength / 4));
         const output = new Uint8ClampedArray(data.output);
         const canvas = document.createElement("canvas");
         canvas.width = size;
@@ -1048,9 +1069,9 @@ export function FrameStudio({
     const cached = imageCache.current.get(previewFrame);
     if (!cached) return;
 
-    const size = PREVIEW_WARP_SIZE;
+    const size = previewWarpSize;
     const display = meshGeometry.display;
-    const sourceKey = `${previewFrame}|${draft.scale}|${draft.offsetX}|${draft.offsetY}|${display}`;
+    const sourceKey = `${previewFrame}|${draft.scale}|${draft.offsetX}|${draft.offsetY}|${display}|${size}`;
 
     if (sourceCacheRef.current?.key !== sourceKey) {
       const ppu = size / display;
@@ -1065,6 +1086,10 @@ export function FrameStudio({
       const composedContext = composed.getContext("2d", { willReadFrequently: true });
       if (!composedContext) return;
       composedContext.clearRect(0, 0, size, size);
+      // A arte pode ser reduzida para caber no canvas (ou ampliada no zoom);
+      // o filtro de alta qualidade mantém as bordas macias como no bake.
+      composedContext.imageSmoothingEnabled = true;
+      composedContext.imageSmoothingQuality = "high";
       composedContext.drawImage(cached.image, left, top, artWidth, artHeight);
 
       let source: Uint8ClampedArray;
@@ -1089,6 +1114,7 @@ export function FrameStudio({
     draft.offsetX,
     draft.offsetY,
     meshGeometry.display,
+    previewWarpSize,
     artInfo,
   ]);
 
@@ -1101,7 +1127,7 @@ export function FrameStudio({
     if (!worker || !source) return;
 
     const id = ++jobIdRef.current;
-    const size = PREVIEW_WARP_SIZE;
+    const size = previewWarpSize;
     const radius = size / (2 * meshGeometry.display);
     const pins = draft.pins;
     const timer = window.setTimeout(() => {
@@ -1124,6 +1150,7 @@ export function FrameStudio({
     draft.stretchY,
     draft.pins,
     meshGeometry.display,
+    previewWarpSize,
   ]);
 
   useEffect(

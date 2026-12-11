@@ -17,14 +17,40 @@ export { FRAME_STRETCH_MAX, FRAME_STRETCH_MIN };
 /**
  * Geometria da arte de uma moldura de perfil.
  *
- * O canvas servido ao site tem 1200 × 1200px e a foto do avatar ocupa o
- * círculo central de 600px. `scale` é o tamanho da arte em múltiplos do
- * diâmetro do avatar (2 = 200%, o padrão histórico), e os offsets são
- * percentuais do diâmetro do avatar. Assim o enquadramento escolhido no
- * estúdio é idêntico em qualquer tamanho de avatar.
+ * O canvas servido ao site é quadrado e o furo do avatar ocupa a metade
+ * central. `scale` é o tamanho da arte em múltiplos do diâmetro do avatar
+ * (2 = 200%, o padrão histórico), e os offsets são percentuais do diâmetro do
+ * avatar. Assim o enquadramento escolhido no estúdio é idêntico em qualquer
+ * tamanho de avatar.
+ *
+ * A densidade histórica era 600px por diâmetro de avatar (canvas de 1200px).
+ * Ela continua sendo o piso, mas o bake cresce quando a arte original tem mais
+ * pixels do que esse canvas (ou quando o esticamento/malha amplia a arte), para
+ * que editar uma moldura nunca reduza o detalhe da arte enviada.
  */
 export const FRAME_CANVAS = 1200;
 export const FRAME_AVATAR = 600;
+
+/** Pixels por diâmetro de avatar no canvas final (piso histórico). */
+const FRAME_DENSITY = 600;
+/** Teto de densidade: evita canvases enormes em zooms extremos. */
+const FRAME_DENSITY_MAX = 1000;
+
+/**
+ * Densidade de saída capaz de manter o detalhe da arte original.
+ *
+ * `sourceWidth` é a largura do arquivo enviado. A arte é desenhada com
+ * `scale` diâmetros de avatar de largura; se `sourceWidth / scale` for maior
+ * que 600, o canvas histórico estaria reduzindo a arte. O esticamento em X/Y
+ * amplia a arte depois, então entra como multiplicador. O resultado fica entre
+ * o piso histórico e o teto de segurança.
+ */
+function frameDensity(sourceWidth: number, scale: number, stretchX: number, stretchY: number) {
+  const magnification = Math.max(1, stretchX, stretchY);
+  const native = (sourceWidth / Math.max(0.01, scale)) * magnification;
+  const rounded = Math.ceil(native / 50) * 50;
+  return Math.min(FRAME_DENSITY_MAX, Math.max(FRAME_DENSITY, rounded));
+}
 
 export type FrameArtTransform = {
   scale: number;
@@ -250,22 +276,24 @@ export async function bakeFrameArt(
     ...measured,
   });
 
-  // O canvas é quadrado e representa `display` diâmetros de avatar. O furo
-  // continua com 600px (raio 300) em qualquer tamanho de canvas; é o site que
-  // exibe a imagem em `display * 100%` do avatar.
-  const size = Math.round(600 * geometry.display);
+  // O canvas é quadrado e representa `display` diâmetros de avatar. A
+  // densidade é quantos pixels um diâmetro de avatar ocupa no arquivo final;
+  // o site sempre exibe a imagem em `display * 100%` do avatar, então aumentar
+  // a densidade só acrescenta detalhe, nunca muda o enquadramento.
+  const density = frameDensity(meta.width, scale, stretchX, stretchY);
+  const display = meshActive ? geometry.display : 2;
+  const size = Math.round(display * density);
   const outputSize = size % 2 === 0 ? size : size + 1;
-  const avatarPx = 600;
 
   if (!meshActive) {
-    // Caminho histórico, sem deformação: canvas 1200 exato, sem reamostragem
-    // extra. Preserva o acabamento das molduras que já existem.
-    const artWidth = Math.max(1, Math.round(scale * avatarPx));
+    // Sem deformação: só o enquadramento. Nada de warp, mas a arte entra na
+    // densidade calculada acima (e não mais no canvas fixo de 1200px).
+    const artWidth = Math.max(1, Math.round(scale * density));
     const artHeight = Math.max(1, Math.round(artWidth * ratio));
-    const left = Math.round(FRAME_CANVAS / 2 + transform.offsetX * (avatarPx / 100) - artWidth / 2);
-    const top = Math.round(FRAME_CANVAS / 2 + transform.offsetY * (avatarPx / 100) - artHeight / 2);
+    const left = Math.round(outputSize / 2 + transform.offsetX * (density / 100) - artWidth / 2);
+    const top = Math.round(outputSize / 2 + transform.offsetY * (density / 100) - artHeight / 2);
     const composed = await composeOnCanvas(file, {
-      canvas: FRAME_CANVAS,
+      canvas: outputSize,
       artWidth,
       artHeight,
       left,
@@ -274,18 +302,20 @@ export async function bakeFrameArt(
     // WebP com alfa reduz drasticamente o peso sem perda visível.
     const buffer = await sharp(composed).webp({ quality: 92, alphaQuality: 100, effort: 4 }).toBuffer();
     const outputUrl = await saveFrameArt(buffer, slug);
-    return { url: outputUrl, width: FRAME_CANVAS, height: FRAME_CANVAS, display: 2 };
+    return { url: outputUrl, width: outputSize, height: outputSize, display };
   }
 
-  // Supersampling 2× só em canvases pequenos; acima disso o custo quadruplica
-  // sem ganho visível no tamanho em que a moldura é exibida.
-  const supersample = outputSize <= 900 ? 2 : 1;
+  // Supersampling 2× enquanto o canvas couber com folga na memória. O warp
+  // reamostra a arte; desenhar em 2× e reduzir com Lanczos suaviza as bordas
+  // (especialmente quando o esticamento comprime a arte). Acima do limite o
+  // próprio canvas já é grande e o 2× custaria memória sem ganho visível.
+  const supersample = outputSize <= 1600 ? 2 : 1;
+  const hole = density * supersample;
   const work = outputSize * supersample;
-  const ppu = avatarPx * supersample;
-  const artWidth = Math.max(1, Math.round(scale * ppu));
+  const artWidth = Math.max(1, Math.round(scale * hole));
   const artHeight = Math.max(1, Math.round(artWidth * ratio));
-  const left = Math.round(work / 2 + transform.offsetX * (ppu / 100) - artWidth / 2);
-  const top = Math.round(work / 2 + transform.offsetY * (ppu / 100) - artHeight / 2);
+  const left = Math.round(work / 2 + transform.offsetX * (hole / 100) - artWidth / 2);
+  const top = Math.round(work / 2 + transform.offsetY * (hole / 100) - artHeight / 2);
 
   const composed = await composeOnCanvas(file, {
     canvas: work,
@@ -302,7 +332,7 @@ export async function bakeFrameArt(
 
   const warped = warpFramePixels(data, info.width, {
     center: work / 2,
-    radius: 300 * supersample,
+    radius: hole / 2,
     stretchX,
     stretchY,
     pins,
@@ -317,7 +347,7 @@ export async function bakeFrameArt(
   const buffer = await output.webp({ quality: 92, alphaQuality: 100, effort: 4 }).toBuffer();
 
   const outputUrl = await saveFrameArt(buffer, slug);
-  return { url: outputUrl, width: outputSize, height: outputSize, display: geometry.display };
+  return { url: outputUrl, width: outputSize, height: outputSize, display };
 }
 
 /**

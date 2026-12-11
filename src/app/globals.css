@@ -292,6 +292,199 @@ input[type="color"]::-webkit-color-swatch {
   gap: 0.45em;
 }
 
+/* ——— Título em destaque no perfil ———
+   O primeiro título equipado vira um brasão: linhas que se dissolvem nas
+   laterais, gemas na cor do título e um halo. Só o título principal ganha o
+   brilho animado; os secundários ficam estáticos para não pesar. */
+.profile-title-showcase {
+  --title-color: #d7dcf0;
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  gap: 0.45rem;
+  isolation: isolate;
+}
+.profile-title-aura {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: -1;
+  width: min(26rem, 100%);
+  height: 170%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  background: radial-gradient(60% 52% at 28% 50%, color-mix(in srgb, var(--title-color) 28%, transparent), transparent 72%);
+  filter: blur(14px);
+  opacity: 0.8;
+  animation: profileTitleAura 9s ease-in-out infinite alternate;
+}
+.profile-title-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+.profile-title-rail {
+  flex: 1 1 2.5rem;
+  min-width: 0.75rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--title-color) 55%, transparent));
+}
+.profile-title-rail-end {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--title-color) 55%, transparent), transparent);
+}
+.profile-title-gem {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: var(--title-color);
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--title-color) 85%, transparent),
+    0 0 16px color-mix(in srgb, var(--title-color) 45%, transparent);
+  opacity: 0.9;
+}
+.profile-title-primary {
+  min-width: 0;
+  animation: profileTitleIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.profile-title-rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  padding-left: 0.15rem;
+  animation: profileTitleIn 0.55s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.profile-title-edit {
+  flex: none;
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--title-color) 25%, transparent);
+  background: rgba(255, 255, 255, 0.03);
+  color: color-mix(in srgb, var(--title-color) 70%, #fff 20%);
+  opacity: 0;
+  transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.profile-title-showcase:hover .profile-title-edit,
+.profile-title-edit:focus-visible {
+  opacity: 1;
+}
+.profile-title-edit:hover {
+  border-color: color-mix(in srgb, var(--title-color) 55%, transparent);
+  background: color-mix(in srgb, var(--title-color) 14%, transparent);
+}
+
+/* Brasão do título principal. Mantém a fonte, o tamanho e o efeito escolhidos;
+   só a moldura do chip fica mais rica e ganha um reflexo que passa devagar. */
+.title-chip-hero {
+  /* Raio em `em` em vez de 999px: um título curto continua sendo uma pílula,
+     mas um título longo (que quebra em várias linhas) vira um cartão de cantos
+     suaves em vez de um círculo gigante. O `--title-cap` vem do showcase e só
+     existe para títulos longos. */
+  font-size: min(var(--title-size, 18px), var(--title-cap, 32px));
+  text-wrap: balance;
+  border-radius: 1.25em;
+  padding: 0.46em 1.15em 0.48em;
+  border-color: color-mix(in srgb, var(--title-color) 52%, transparent);
+  background:
+    radial-gradient(130% 190% at 50% -45%, color-mix(in srgb, var(--title-color) 30%, transparent), transparent 74%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.012));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 24px color-mix(in srgb, var(--title-color) 13%, transparent),
+    0 16px 36px -20px color-mix(in srgb, var(--title-color) 85%, transparent);
+}
+.title-chip-hero::before {
+  display: none;
+}
+.title-chip-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  clip-path: inset(0 round 1.25em);
+  pointer-events: none;
+  background: linear-gradient(108deg, transparent 30%, rgba(255, 255, 255, 0.2) 46%, rgba(255, 255, 255, 0.02) 54%, transparent 66%);
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  opacity: 0.75;
+  animation: titleCrestSheen 8s ease-in-out infinite;
+}
+.title-chip-compact {
+  padding: 0.2em 0.65em 0.22em;
+  gap: 0.4em;
+  /* Respeita o tamanho escolhido quando ele é pequeno, mas limita os grandes
+     para que cinco títulos não dominem o perfil. O principal mantém o tamanho
+     exato escolhido no editor. */
+  font-size: clamp(11px, var(--title-size, 18px), 14px);
+}
+.title-chip-compact > .styled-title {
+  font-size: inherit;
+}
+.title-chip-compact::before {
+  width: 0.3em;
+  height: 0.3em;
+}
+
+/* A prévia de efeitos do editor só anima o cartão em foco; deixar dezenas de
+   gradientes e filtros animando ao mesmo tempo travava a rolagem do modal. */
+.title-sample-frozen {
+  animation-play-state: paused !important;
+}
+.title-sample-frozen:hover,
+[data-active="true"] .title-sample-frozen {
+  animation-play-state: running !important;
+}
+
+@keyframes titleCrestSheen {
+  0%, 58% { background-position: 130% 0; }
+  86%, 100% { background-position: -70% 0; }
+}
+@keyframes profileTitleIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes profileTitleAura {
+  from { opacity: 0.55; }
+  to { opacity: 0.95; }
+}
+
+@media (max-width: 639px) {
+  .profile-title-rail,
+  .profile-title-gem {
+    display: none;
+  }
+  /* Em telas estreitas o brasão divide a linha com o lápis; limitar o tamanho
+     evita que um título de 32px quebre no meio das palavras. O tamanho salvo
+     continua intacto — só a exibição no celular se adapta. */
+  .title-chip-hero {
+    font-size: min(var(--title-size, 18px), var(--title-cap, 24px));
+  }
+  .profile-title-edit {
+    opacity: 0.8;
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-chip-hero::after,
+  .profile-title-aura,
+  .profile-title-primary,
+  .profile-title-rest {
+    animation: none;
+  }
+  .title-sample-frozen {
+    animation-play-state: paused !important;
+  }
+}
+
 .styled-title {
   display: inline-flex;
   align-items: center;

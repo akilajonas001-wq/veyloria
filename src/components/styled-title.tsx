@@ -6,13 +6,24 @@ export function StyledTitle({
   title,
   className,
   as: Tag = "span",
+  variant = "inline",
 }: {
   title: StyledTitleType;
   className?: string;
   as?: "span" | "div" | "h1" | "h2";
+  /** "hero" é o título principal do perfil; "compact" são os secundários. */
+  variant?: "inline" | "hero" | "compact";
 }) {
   return (
-    <Tag className={cn("title-chip", className)} style={titleChipStyle(title.style)}>
+    <Tag
+      className={cn(
+        "title-chip",
+        variant === "hero" && "title-chip-hero",
+        variant === "compact" && "title-chip-compact",
+        className
+      )}
+      style={titleChipStyle(title.style)}
+    >
       <span
         className={cn("styled-title", titleEffectClass(title.style.effect))}
         style={titleInlineStyle(title.style)}

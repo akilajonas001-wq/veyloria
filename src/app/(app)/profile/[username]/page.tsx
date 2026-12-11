@@ -18,6 +18,7 @@ import { getEquippedTitlesForUsers } from "@/lib/titles-query";
 import { sanitizeTitleStyle } from "@/lib/titles";
 import { Avatar } from "@/components/avatar";
 import { TitleRow } from "@/components/styled-title";
+import { ProfileTitleShowcase } from "@/components/profile/profile-title-showcase";
 import { CommentSection, type CommentItem } from "@/components/profile/comment-section";
 import { ProfileActions } from "@/components/profile/profile-actions";
 import { ProfileEditButton } from "@/components/profile/profile-edit-button";
@@ -654,6 +655,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                 <p className="mt-1 font-mono text-[11px] sm:text-xs" style={{ color: accent.color }}>
                   #{profile.username}
                 </p>
+                {titles.length > 0 && (
+                  <ProfileTitleShowcase titles={titles} canEdit={isSelf} className="mt-3" />
+                )}
                 {detailsVisible && profile.status_text && (
                   <p
                     className="mt-2 line-clamp-2 max-w-2xl font-accent text-[12px] italic leading-snug sm:text-[13px]"
@@ -668,7 +672,6 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                   <span className="flex items-center gap-1"><Heart size={10} /> {likeCount} curtida{likeCount === 1 ? "" : "s"}</span>
                   {profile.last_seen_at && <span>Visto {timeAgo(profile.last_seen_at)}</span>}
                 </div>
-                {titles.length > 0 && <TitleRow titles={titles} className="mt-2.5" />}
               </div>
               <div className="flex flex-wrap items-center gap-2 lg:w-60 lg:flex-col lg:items-stretch">
                 {isSelf ? (
@@ -724,12 +727,13 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,.72fr)]">
             <div className="min-w-0 space-y-6">
               {(isSelf || canManageTitles) && (
-                <section className="soft-panel p-5 sm:p-6">
+                <section id="titles" className="soft-panel scroll-mt-24 p-5 sm:p-6">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="section-title flex items-center gap-2"><Sparkles size={16} className="text-gold/70" /> Títulos</h2>
                     <TitleManager
                       ownerId={profile.id}
                       ownerUsername={profile.username}
+                      ownerName={profile.rpg_name || `#${profile.username}`}
                       isSelf={isSelf}
                       canGrant={canManageTitles}
                       titles={managerTitles}

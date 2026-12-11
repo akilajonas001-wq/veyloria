@@ -26,7 +26,7 @@ const SIZE_PX: Record<keyof typeof SIZES, number> = {
 };
 
 /** Larguras geradas sob demanda por /api/frame-image. */
-const FRAME_WIDTHS = [96, 128, 160, 192, 224, 288, 384, 512, 768, 1024];
+const FRAME_WIDTHS = [96, 128, 160, 192, 224, 288, 384, 512, 768, 1024, 1280];
 
 function frameSrcSet(url: string) {
   if (!url.startsWith("/uploads/frames/")) return undefined;
@@ -172,12 +172,15 @@ export function Avatar({
       </span>
       {frameImage &&
         (frameTransform ? (
-          // Réplica exata do canvas de 1200px servido pelo site: caixa de 200%
-          // do avatar com recorte, arte encaixada pela largura e centralizada
-          // pelos offsets. O que aparece aqui é o PNG final, sem surpresas.
+          // Réplica exata do canvas servido pelo site: a caixa cobre `display`
+          // diâmetros de avatar, a arte é encaixada pela largura e centralizada
+          // pelos offsets (% do diâmetro). Com malha ativa `display` cresce e a
+          // caixa acompanha, então o enquadramento ao vivo é idêntico ao canvas
+          // salvo — inclusive quando o zoom passa de 200%.
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 block h-[200%] w-[200%] -translate-x-1/2 -translate-y-1/2 overflow-hidden"
+            className="pointer-events-none absolute left-1/2 top-1/2 block -translate-x-1/2 -translate-y-1/2 overflow-hidden"
+            style={{ width: `${display * 100}%`, height: `${display * 100}%` }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -185,9 +188,9 @@ export function Avatar({
               alt=""
               className="avatar-frame-image pointer-events-none absolute max-h-none max-w-none object-contain"
               style={{
-                left: `${50 + frameTransform.offsetX / 2}%`,
-                top: `${50 + frameTransform.offsetY / 2}%`,
-                width: `${frameTransform.scale * 50}%`,
+                left: `${50 + frameTransform.offsetX / display}%`,
+                top: `${50 + frameTransform.offsetY / display}%`,
+                width: `${(frameTransform.scale / display) * 100}%`,
                 height: "auto",
                 transform: "translate(-50%, -50%)",
               }}
